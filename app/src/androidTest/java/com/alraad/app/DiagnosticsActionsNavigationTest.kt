@@ -1,6 +1,5 @@
 package com.alraad.app
 
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Instrumentation.ActivityResult
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -10,7 +9,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
-import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityEvent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -63,11 +62,10 @@ class DiagnosticsActionsNavigationTest {
             runCatching { composeRule.onNodeWithText("لا توجد سجلات مطابقة").assertIsDisplayed() }.isSuccess
         }
 
-        composeRule.onNodeWithText("نسخ / Copy").performClick()
-        assertToast("لا يوجد ما يُنسخ / Nothing to copy")
-
-        composeRule.onNodeWithText("تصدير النتائج / Export").performClick()
-        assertToast("لا يوجد ما يُصدَّر / Nothing to export")
+        assertToast("لا يوجد ما يُنسخ / Nothing to copy") { composeRule.onNodeWithText("نسخ / Copy").performClick() }
+        assertToast("لا يوجد ما يُصدَّر / Nothing to export") {
+            composeRule.onNodeWithText("تصدير النتائج / Export").performClick()
+        }
     }
 
     @Test
@@ -118,29 +116,32 @@ class DiagnosticsActionsNavigationTest {
         }
     }
 
-    private fun assertToast(message: String) {
-        // Toasts are drawn by the system, outside the Activity's view tree, so look at every accessibility window.
-        val automation = instrumentation.uiAutomation
-        automation.serviceInfo =
-            automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
-        var seen = ""
+    /**
+     * Runs [trigger] and waits for the system to announce a Toast with exactly [message]. Toasts are drawn by the
+     * system outside the app's windows, so they are observed as accessibility notification events, not view nodes.
+     */
+    private fun assertToast(
+        message: String,
+        trigger: () -> Unit,
+    ) {
+        val seen = mutableListOf<String>()
         try {
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                val texts = automation.windows.flatMap { window -> window.root?.let(::collectTexts).orEmpty() }
-                seen = "windows=${automation.windows.size} texts=${texts.take(30)}"
-                texts.any { it == message }
-            }
-        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
-            throw AssertionError("Toast \"$message\" not found in any window; $seen", e)
+            instrumentation.uiAutomation.executeAndWaitForEvent(
+                trigger,
+                { event ->
+                    if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+                        seen += "${event.className}:${event.text}"
+                    }
+                    event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED &&
+                        event.className?.toString() == "android.widget.Toast" &&
+                        event.text.any { it?.toString() == message }
+                },
+                5_000,
+            )
+        } catch (e: java.util.concurrent.TimeoutException) {
+            throw AssertionError("Toast \"$message\" not announced within 5 s; notification events seen=$seen", e)
         }
     }
-
-    private fun collectTexts(node: AccessibilityNodeInfo): List<String> =
-        listOfNotNull(node.text?.toString()) +
-            (0 until node.childCount).flatMap {
-                    index ->
-                node.getChild(index)?.let(::collectTexts).orEmpty()
-            }
 
     private fun capture(name: String) {
         val screenshot = instrumentation.uiAutomation.takeScreenshot() ?: return
@@ -156,6 +157,8 @@ class DiagnosticsActionsNavigationTest {
 
     private fun openDiagnosticsWithMarker(action: String): String {
         val marker = "ui-$action-${System.currentTimeMillis()}"
+        // Start from an empty log so the marker row is on screen (the list is lazy and the marker is not scrolled to).
+        runBlocking { logger.clear() }
         logger.log(
             DiagCategory.APP,
             DiagLevel.WARN,
