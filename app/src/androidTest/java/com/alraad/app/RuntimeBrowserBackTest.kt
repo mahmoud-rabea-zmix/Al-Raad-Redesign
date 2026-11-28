@@ -220,12 +220,21 @@ class RuntimeBrowserBackTest {
             "$outcome requestsDelta=${server.requestCount - before}]"
     }
 
-    private fun webViewLogs(): String =
-        kotlinx.coroutines.runBlocking { diagnostics.exportAsText() }
-            .lines()
-            .filter { it.contains("Tab load") || it.contains("Probe") || it.contains("Load failed") || it.contains("HTTP") }
-            .takeLast(40)
-            .joinToString(" | ")
+    private fun webViewLogs(): String {
+        // Entries can span several lines (detail lines follow the header line), so keep whole entries.
+        var keep = false
+        val kept =
+            kotlinx.coroutines.runBlocking { diagnostics.exportAsText() }
+                .lines()
+                .filter { line ->
+                    if (line.firstOrNull()?.isDigit() == true) {
+                        keep = line.contains("Tab load") || line.contains("Probe") ||
+                            line.contains("Load failed") || line.contains("HTTP")
+                    }
+                    keep
+                }
+        return kept.takeLast(80).joinToString(" | ") { it.trim() }
+    }
 
     private fun uiDiagnostics(): String =
         onMain {
