@@ -36,6 +36,7 @@ fun BrowserWebView(
                         environment.webViewIntegration.webViewClient(
                             onNavigationRequested = { _, url -> pageTabAssociator.recordRequest(activeTab.id, url) },
                             onPageStart = { _, url ->
+                                probeLog(environment, "Probe page started", activeTab.id, url)
                                 val page = pageTabAssociator.onPageStartedWithContext(url, activeTab.id)
                                 page.tabId?.let { id ->
                                     handlers.actions.onPageStarted(id, url, page.startsNewNavigation)
@@ -43,6 +44,7 @@ fun BrowserWebView(
                                 }
                             },
                             onPageFinished = { webView ->
+                                probeLog(environment, "Probe page finished", activeTab.id, webView.url.orEmpty())
                                 webView.url?.let { url ->
                                     if (url == "about:blank") {
                                         webView.clearHistory()
@@ -55,6 +57,9 @@ fun BrowserWebView(
                                 }
                             },
                             onRequestObserved = { url, headers, pageUrl ->
+                                if (url.startsWith("http://localhost") || url.startsWith("http://127.0.0.1")) {
+                                    probeLog(environment, "Probe request", activeTab.id, url)
+                                }
                                 val tabId = pageTabAssociator.tabIdForPage(pageUrl)
                                 environment.sniffer.onRequestObserved(
                                     url,
@@ -93,6 +98,51 @@ private fun syncTabUrl(
     if (load) {
         pageTabAssociator.recordRequest(activeTab.id, activeTab.url)
         onLoadingChange(true)
+        probeLog(
+            environment,
+            "Probe load call",
+            activeTab.id,
+            activeTab.url,
+            mapOf(
+                "attached" to webView.isAttachedToWindow.toString(),
+                "windowVisibility" to webView.windowVisibility.toString(),
+                "shown" to webView.isShown.toString(),
+                "poolActive" to (environment.webViewPool.activeTabId?.take(4) ?: "none"),
+                "timersPaused" to environment.webViewPool.timersPaused.toString(),
+                "webViewUrl" to webView.url.orEmpty(),
+            ),
+        )
         webView.loadUrl(activeTab.url)
+        webView.postDelayed({
+            probeLog(
+                environment,
+                "Probe load +3s",
+                activeTab.id,
+                activeTab.url,
+                mapOf(
+                    "webViewUrl" to webView.url.orEmpty(),
+                    "progress" to webView.progress.toString(),
+                    "attached" to webView.isAttachedToWindow.toString(),
+                    "poolActive" to (environment.webViewPool.activeTabId?.take(4) ?: "none"),
+                ),
+            )
+        }, PROBE_DELAY_MS)
     }
+}
+
+private const val PROBE_DELAY_MS = 3_000L
+
+private fun probeLog(
+    environment: BrowserWebViewEnvironment,
+    message: String,
+    tabId: String,
+    url: String,
+    extra: Map<String, String> = emptyMap(),
+) {
+    environment.diagnosticsLogger.log(
+        DiagCategory.WEBVIEW,
+        DiagLevel.DEBUG,
+        message,
+        mapOf("tab" to tabId.take(4), "url" to url) + extra,
+    )
 }

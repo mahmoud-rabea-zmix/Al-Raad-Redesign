@@ -223,8 +223,8 @@ class RuntimeBrowserBackTest {
     private fun webViewLogs(): String =
         kotlinx.coroutines.runBlocking { diagnostics.exportAsText() }
             .lines()
-            .filter { it.contains("Tab load") || it.contains("Load failed") || it.contains("HTTP") }
-            .takeLast(10)
+            .filter { it.contains("Tab load") || it.contains("Probe") || it.contains("Load failed") || it.contains("HTTP") }
+            .takeLast(40)
             .joinToString(" | ")
 
     private fun uiDiagnostics(): String =
