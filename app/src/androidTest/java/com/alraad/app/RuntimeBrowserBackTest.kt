@@ -15,7 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import com.alraad.feature.browser.tabs.TabManager
@@ -247,7 +247,9 @@ class RuntimeBrowserBackTest {
     }
 
     private fun typeAddress(address: String) {
-        composeRule.onAllNodes(hasSetTextAction()).onFirst().performTextInput(address)
+        // The address field starts out showing the blank tab's "about:blank"; typing without clearing appends to it,
+        // producing "<address>about:blank". Replace the text instead.
+        composeRule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement(address)
         composeRule.onAllNodes(hasSetTextAction()).onFirst().performImeAction()
     }
 
