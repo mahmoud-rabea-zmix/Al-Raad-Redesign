@@ -23,7 +23,9 @@ class BrowserWebViewPool(context: Context) {
     fun obtain(tabId: String): WebView =
         views.getOrPut(tabId) { WebView(applicationContext) }.also { webView ->
             (webView.parent as? ViewGroup)?.removeView(webView)
-            if (activeTabId == tabId) webView.onResume() else pause(webView)
+            // activate() only runs after the first composition, so while no tab is active yet the view that the
+            // screen is obtaining right now must not start life paused (its first loadUrl is issued immediately).
+            if (activeTabId == null || activeTabId == tabId) webView.onResume() else pause(webView)
         }
 
     fun get(tabId: String): WebView? = views[tabId]
