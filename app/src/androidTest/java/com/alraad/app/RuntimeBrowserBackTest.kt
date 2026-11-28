@@ -125,11 +125,12 @@ class RuntimeBrowserBackTest {
                 "viewExists=${onMain { activeWebViewOnMain() != null }} ${uiDiagnostics()} " +
                 "serverRequests=${activeServer?.requestCount} ${serverProbe(expected)} "
         val port = activeServer?.port
+        // Order matters: direct loads first (no resumeTimers yet), then resumeTimers, then one more direct load.
+        val first = webViewControl(expected)
         val timers = resumeTimersControl()
         val controls =
-            "resumeTimers=$timers " +
-                "directLocalhost=${webViewControl(expected)} " +
-                "ipv4=${webViewControl("http://127.0.0.1:$port/ctl-v4")} " +
+            "directBeforeResume=$first resumeTimers=$timers " +
+                "directAfterResume=${webViewControl("http://127.0.0.1:$port/ctl-v4")} " +
                 "webviewLogs=${webViewLogs()})"
         assertEquals(failure + controls, expected, actual)
     }
