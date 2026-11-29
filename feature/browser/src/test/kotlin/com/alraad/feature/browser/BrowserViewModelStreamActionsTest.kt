@@ -356,7 +356,7 @@ class BrowserViewModelStreamActionsTest {
         val classicPage = "https://video.example/watch#/channel/one"
         val dramaPage = "https://video.example/watch#/channel/two"
         val tab = tabManager.openTab(classicPage)
-        viewModel.recordPageStarted(tab.id, classicPage, startsNewNavigation = true, documentId = "rotana-doc")
+        viewModel.recordPageStarted(tab.id, classicPage, startsNewNavigation = true, documentId = "video-doc")
 
         val classicHeaders = mapOf("Referer" to classicPage, "Origin" to "https://video.example")
         sniffer.onRequestObserved(
@@ -367,7 +367,7 @@ class BrowserViewModelStreamActionsTest {
             documentId = "rotana-doc",
         )
         assertEquals(
-            listOf("https://media.example/rotana-classic/index.m3u8"),
+            listOf("https://media.example/channel-one/index.m3u8"),
             viewModel.detectedStreams.value.map { it.stream.url },
         )
 
@@ -394,7 +394,7 @@ class BrowserViewModelStreamActionsTest {
             documentId = "rotana-doc",
         )
         val current = viewModel.detectedStreams.value.single()
-        assertEquals("https://media.example/rotana-drama/index.m3u8", current.stream.url)
+        assertEquals("https://media.example/channel-two/index.m3u8", current.stream.url)
         assertEquals(dramaPage, current.sourcePageUrl)
         assertEquals(tab.id, current.sourceTabId)
         assertEquals("rotana-doc", current.documentId)
