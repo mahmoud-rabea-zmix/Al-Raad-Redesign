@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:max-line-length")
+
 package com.alraad.app
 
 import android.content.ContentValues
@@ -88,6 +90,62 @@ class RealSiteCaptureDiagTest {
                                 "err:v.error?v.error.code:null,src:(v.currentSrc||'').split('?')[0].slice(0,120)}:null})()})",
                         ),
                 )
+                report.appendLine("loadObserved=${observed.size}")
+                // Ordinary user steps only: dismiss the cookie banner, open one same-origin watch/live link, press play muted.
+                report.appendLine(
+                    "consent=" +
+                        evalString(
+                            "(function(){var b=[].slice.call(document.querySelectorAll('button,a,[role=button]')).filter(function(e){" +
+                                "var t=(e.innerText||'').trim().toLowerCase();return t==='ok'||t==='accept'||t==='accept all'||t==='موافق'||t==='قبول';})[0];" +
+                                "if(b){b.click();return 'clicked';}return 'none';})()",
+                        ),
+                )
+                Thread.sleep(3_000)
+                report.appendLine(
+                    "links=" +
+                        evalString(
+                            "JSON.stringify([].slice.call(document.querySelectorAll('a[href]')).filter(function(a){" +
+                                "return a.origin===location.origin&&/live|channel|watch|play|video|episode|بث|مباشر|شاهد/i.test(a.pathname+' '+(a.innerText||''));})" +
+                                ".slice(0,8).map(function(a){return a.pathname.slice(0,80)+' | '+(a.innerText||'').trim().slice(0,30);}))",
+                        ),
+                )
+                val target =
+                    evalString(
+                        "(function(){var a=[].slice.call(document.querySelectorAll('a[href]')).filter(function(a){" +
+                            "return a.origin===location.origin&&!/login|signin|sign-in|register|subscribe|account|download/i.test(a.pathname)" +
+                            "&&/live|channel|watch|play|video|episode|بث|مباشر|شاهد/i.test(a.pathname+' '+(a.innerText||''));})[0];" +
+                            "if(!a)return '';var h=a.href;window.__diagTarget=h;a.click();return a.pathname;})()",
+                    )
+                report.appendLine("clicked=$target")
+                observed.clear()
+                repeat(15) {
+                    composeRule.waitForIdle()
+                    Thread.sleep(2_000)
+                }
+                report.appendLine(
+                    "afterClick=" +
+                        evalString(
+                            "JSON.stringify({href:location.origin+location.pathname,title:document.title.slice(0,60)," +
+                                "videos:document.querySelectorAll('video').length,iframes:document.querySelectorAll('iframe').length," +
+                                "login:!!document.querySelector('input[type=password]')})",
+                        ),
+                )
+                report.appendLine(
+                    "play=" +
+                        evalString(
+                            "(function(){var v=document.querySelector('video');if(!v)return 'novideo';v.muted=true;" +
+                                "var p=v.play();return 'tried rs='+v.readyState+' paused='+v.paused+' err='+(v.error?v.error.code:null)})()",
+                        ),
+                )
+                Thread.sleep(10_000)
+                report.appendLine(
+                    "video=" +
+                        evalString(
+                            "(function(){var v=document.querySelector('video');return v?JSON.stringify({rs:v.readyState,paused:v.paused," +
+                                "t:v.currentTime,err:v.error?v.error.code:null,src:(v.currentSrc||'').split('?')[0].slice(0,120)}):'novideo'})()",
+                        ),
+                )
+                capture("scenario-realsite-$name-after.png")
                 report.appendLine("observed=${observed.size}")
                 for ((s, page, tab) in observed.toList().distinctBy { redact(it.first.url) }.take(40)) {
                     report.appendLine(
