@@ -82,7 +82,10 @@ class RealSiteCaptureDiagTest {
             "return 'clicked:'+c.tagName+':'+((e.innerText||e.getAttribute('alt')||'').trim().slice(0,30));})()"
 
     private fun settle(seconds: Int) {
-        repeat(seconds / 2) { Thread.sleep(2_000) }
+        repeat(seconds / 2) {
+            composeRule.waitForIdle()
+            Thread.sleep(2_000)
+        }
     }
 
     private fun pageState(): String =
@@ -123,6 +126,7 @@ class RealSiteCaptureDiagTest {
             composeRule.waitUntil(20_000) { composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
             composeRule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement(url)
             composeRule.onAllNodes(hasSetTextAction()).onFirst().performImeAction()
+            composeRule.waitForIdle()
             settle(loadWait)
             log("load: ${pageState()} observed=${observed.size}")
             capture("scenario-realsite-$name-loaded.png")
