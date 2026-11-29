@@ -350,4 +350,86 @@ class BrowserViewModelStreamActionsTest {
             viewModel.detectedStreams.value.map { it.stream.url },
         )
     }
+
+    @Test
+    fun `same-document channel route change replaces old stream card and rejects delayed old route callbacks`() {
+        val classicPage = "https://rotana.example/en/channels#/live/classic"
+        val dramaPage = "https://rotana.example/en/channels#/live/drama"
+        val tab = tabManager.openTab(classicPage)
+        viewModel.recordPageStarted(tab.id, classicPage, startsNewNavigation = true, documentId = "rotana-doc")
+
+        val classicHeaders = mapOf("Referer" to classicPage, "Origin" to "https://rotana.example")
+        sniffer.onRequestObserved(
+            "https://media.example/rotana-classic/index.m3u8",
+            classicHeaders,
+            pageUrl = classicPage,
+            tabId = tab.id,
+            documentId = "rotana-doc",
+        )
+        assertEquals(
+            listOf("https://media.example/rotana-classic/index.m3u8"),
+            viewModel.detectedStreams.value.map { it.stream.url },
+        )
+
+        // Rotana switches channel inside the same top-level document (hash/pushState).
+        viewModel.recordPageUrlChanged(tab.id, dramaPage, "rotana-doc")
+        assertTrue(viewModel.detectedStreams.value.isEmpty())
+
+        // A late request callback still tagged with the previous route must not restore it.
+        sniffer.onRequestObserved(
+            "https://media.example/rotana-classic/late.m3u8",
+            classicHeaders,
+            pageUrl = classicPage,
+            tabId = tab.id,
+            documentId = "rotana-doc",
+        )
+        assertTrue(viewModel.detectedStreams.value.isEmpty())
+
+        val dramaHeaders = mapOf("Referer" to dramaPage, "Origin" to "https://rotana.example")
+        sniffer.onRequestObserved(
+            "https://media.example/rotana-drama/index.m3u8",
+            dramaHeaders,
+            pageUrl = dramaPage,
+            tabId = tab.id,
+            documentId = "rotana-doc",
+        )
+        val current = viewModel.detectedStreams.value.single()
+        assertEquals("https://media.example/rotana-drama/index.m3u8", current.stream.url)
+        assertEquals(dramaPage, current.sourcePageUrl)
+        assertEquals(tab.id, current.sourceTabId)
+        assertEquals("rotana-doc", current.documentId)
+        assertEquals(dramaHeaders, current.stream.headers)
+    }
+
+    @Test
+    fun `same-document route change does not clear another tab capture`() {
+        val pageA = "https://rotana.example/en/channels#/live/classic"
+        val pageB = "https://other.example/watch"
+        val tabA = tabManager.openTab(pageA)
+        viewModel.recordPageStarted(tabA.id, pageA, startsNewNavigation = true, documentId = "doc-a")
+        sniffer.onRequestObserved(
+            "https://media.example/classic.m3u8",
+            pageUrl = pageA,
+            tabId = tabA.id,
+            documentId = "doc-a",
+        )
+        val tabB = tabManager.openTab(pageB)
+        viewModel.recordPageStarted(tabB.id, pageB, startsNewNavigation = true, documentId = "doc-b")
+        sniffer.onRequestObserved(
+            "https://media.example/other.m3u8",
+            pageUrl = pageB,
+            tabId = tabB.id,
+            documentId = "doc-b",
+        )
+
+        viewModel.recordPageUrlChanged(tabA.id, "https://rotana.example/en/channels#/live/drama", "doc-a")
+
+        assertEquals(
+            listOf("https://media.example/other.m3u8"),
+            viewModel.detectedStreams.value.map { it.stream.url },
+        )
+        tabManager.switchTo(tabA.id)
+        assertTrue(viewModel.detectedStreams.value.isEmpty())
+    }
+
 }
