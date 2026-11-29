@@ -25,7 +25,7 @@ internal object FetchXhrCaptureScript {
                     if (allowed[name] && value.length <= 1024) safe[name] = value;
                   });
                   var payload = JSON.stringify({
-                    token:token, pageUrl:location.href, subFrame:window !== window.top, url:url.href,
+                    token:token, pageUrl:location.href, subFrame:window !== window.top, topOrigin:(location.ancestorOrigins && location.ancestorOrigins.length ? location.ancestorOrigins[location.ancestorOrigins.length - 1] : ""), url:url.href,
                     headers:safe
                   });
                   if (payload.length <= 16384 && window.AlRaadSniffer)

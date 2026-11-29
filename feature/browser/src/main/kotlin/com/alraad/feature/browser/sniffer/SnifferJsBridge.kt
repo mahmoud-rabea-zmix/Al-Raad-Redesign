@@ -24,15 +24,28 @@ class SnifferJsBridge(
         val token = UUID.randomUUID().toString()
         pageContext.set(PageContext(pageUrl, tabId, token))
         val pending = synchronized(early) { early.toList().also { early.clear() } }
-        pending.forEach(::onRequestObserved)
+        pending.forEach { handle(it, replay = true) }
         return token
     }
 
-    fun clearPage() = pageContext.set(null)
+    /** Drops the bound page and everything buffered for the next one (navigation requested, JS toggled, new load). */
+    fun clearPage() {
+        pageContext.set(null)
+        synchronized(early) { early.clear() }
+    }
+
+    /** The new document committed: unbind the old page but keep early reports the new document already sent. */
+    fun releasePage() = pageContext.set(null)
 
     @Suppress("ReturnCount")
     @JavascriptInterface
-    fun onRequestObserved(payload: String) {
+    fun onRequestObserved(payload: String) = handle(payload, replay = false)
+
+    @Suppress("ReturnCount")
+    private fun handle(
+        payload: String,
+        replay: Boolean,
+    ) {
         if (payload.isEmpty() || payload.length > MAX_PAYLOAD_LENGTH) return
         val json = runCatching { JSONObject(payload) }.getOrNull() ?: return
         val context = pageContext.get()
@@ -48,7 +61,7 @@ class SnifferJsBridge(
         }
         // pushState/#hash changes keep the origin and iframes report from a sub frame: both stay with the bound page's
         // tab. A top-frame report from another origin is a stale document and is dropped.
-        if (!belongsToBoundPage(json, context.pageUrl)) return
+        if (!belongsToBoundPage(json, context.pageUrl, replay)) return
         val token = json.optString("token")
         if (token.isNotEmpty() && token != context.token) return
         val url = json.optString("url").takeIf(::isHttpUrl) ?: return
@@ -82,15 +95,26 @@ class SnifferJsBridge(
             }
         }
 
+    /**
+     * Top frame: same page or same origin (pushState/#hash). Sub frame: its top document origin must be the bound
+     * page's origin, so an iframe of the previous page cannot report into the new one. A sub frame that cannot name
+     * its top origin is trusted live but never replayed from the early buffer.
+     */
     private fun belongsToBoundPage(
         json: JSONObject,
         boundPage: String,
+        replay: Boolean,
     ): Boolean {
         val reported = json.optString("pageUrl")
-        return reported == boundPage || json.optBoolean("subFrame") || origin(reported) == origin(boundPage)
+        if (!json.optBoolean("subFrame")) return reported == boundPage || origin(reported) == origin(boundPage)
+        val top = json.optString("topOrigin")
+        return if (top.isEmpty()) !replay else top == origin(boundPage)
     }
 
-    private fun origin(value: String): String? = runCatching { URI(value) }.getOrNull()?.let { "${it.scheme}://${it.host}:${it.port}" }
+    private fun origin(value: String): String? =
+        runCatching { URI(value) }.getOrNull()?.let { uri ->
+            "${uri.scheme}://${uri.host}" + if (uri.port == -1) "" else ":${uri.port}"
+        }
 
     private fun isHttpUrl(value: String): Boolean =
         value.isNotBlank() && value.length <= MAX_URL_LENGTH &&

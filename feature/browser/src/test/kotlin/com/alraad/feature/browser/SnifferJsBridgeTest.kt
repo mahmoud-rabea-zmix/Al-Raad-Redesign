@@ -100,7 +100,7 @@ class SnifferJsBridgeTest {
         val page = "https://watch.example/ep1"
         bridge.bindPage(page, "tab-1")
         val frame = payload("", "https://player.example/embed/2", "https://cdn.example/server2.m3u8")
-        bridge.onRequestObserved(JSONObject(frame).put("subFrame", true).toString())
+        bridge.onRequestObserved(JSONObject(frame).put("subFrame", true).put("topOrigin", "https://watch.example").toString())
         bridge.onRequestObserved(payload("", "https://watch.example/ep1#server3", "https://cdn.example/server3.m3u8"))
         bridge.onRequestObserved(payload("", "https://other.example/", "https://cdn.example/stale.m3u8"))
         assertEquals(
@@ -110,6 +110,27 @@ class SnifferJsBridgeTest {
             ),
             seen,
         )
+    }
+
+    @Test fun `early sub frame reports replay only for the new top origin`() {
+        val sniffer = StreamSniffer(logger)
+        val seen = mutableListOf<String>()
+        sniffer.registerObservationListener(StreamObservationListener { s, _, _ -> seen += s.url })
+        val bridge = SnifferJsBridge(sniffer)
+
+        fun frame(
+            top: String?,
+            url: String,
+        ) = JSONObject(payload("", "https://player.example/embed", url)).put("subFrame", true)
+            .apply { top?.let { put("topOrigin", it) } }.toString()
+        bridge.onRequestObserved(frame("https://old.example", "https://cdn.example/old-frame.m3u8"))
+        bridge.onRequestObserved(frame(null, "https://cdn.example/unknown-top.m3u8"))
+        bridge.onRequestObserved(frame("https://new.example", "https://cdn.example/new-frame.m3u8"))
+        bridge.bindPage("https://new.example/ep2", "tab")
+        assertEquals(listOf("https://cdn.example/new-frame.m3u8"), seen)
+        bridge.onRequestObserved(frame("https://old.example", "https://cdn.example/late-old.m3u8"))
+        bridge.onRequestObserved(frame(null, "https://cdn.example/live-unknown.m3u8"))
+        assertEquals(listOf("https://cdn.example/new-frame.m3u8", "https://cdn.example/live-unknown.m3u8"), seen)
     }
 
     @Test fun `static document-start script carries no token`() {

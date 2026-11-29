@@ -76,7 +76,7 @@ fun BrowserWebView(
                                 pageTabAssociator.recordRequest(activeTab.id, url)
                             },
                             onPageStart = { webView, url ->
-                                jsBridge.clearPage()
+                                jsBridge.releasePage()
                                 val page = pageTabAssociator.onPageStartedWithContext(url, activeTab.id)
                                 page.tabId?.let { id ->
                                     handlers.actions.onPageStarted(id, url, page.startsNewNavigation)
