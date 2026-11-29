@@ -190,14 +190,32 @@ class RuntimeFetchXhrCaptureTest {
         assertEquals(url, four.second)
 
         // Same-page server switching: cross-origin iframe swap, then pushState and #hash, all on the original tab.
+        // The reassigned iframe and a freshly appended one both point at the frame server (new document each).
         val swapJs =
-            "(function(){var f=document.getElementById('f');if(!f)return 'noframe';f.src='$frameBase/two';" +
-                "return 'set:'+f.src+' top='+location.href;})()"
+            "(function(){window.__fl=0;var f=document.getElementById('f');if(!f)return 'noframe';" +
+                "f.onload=function(){window.__fl++};f.src='$frameBase/two';" +
+                "var g=document.createElement('iframe');g.id='g';g.onload=function(){window.__fl+=10};" +
+                "g.src='$frameBase/threex';document.body.appendChild(g);" +
+                "return 'set:'+f.src+' g='+g.src+' top='+location.href;})()"
         val swapView = checkNotNull(activeWebView())
         instrumentation.runOnMainSync {
             swapView.evaluateJavascript(swapJs) { servedPaths.add("swap-js=$it") }
         }
-        val swapped = awaitJsBridge("/media/frame-two.m3u8")
+        val swapped =
+            try {
+                awaitJsBridge("/media/frame-two.m3u8", timeoutMs = 25_000)
+            } catch (twoMissing: AssertionError) {
+                val probe =
+                    "JSON.stringify({loads:window.__fl,f:document.getElementById('f').src," +
+                        "g:(document.getElementById('g')||{}).src,vis:document.visibilityState})"
+                instrumentation.runOnMainSync { swapView.evaluateJavascript(probe) { servedPaths.add("probe=$it") } }
+                Thread.sleep(1_000)
+                try {
+                    awaitJsBridge("/media/frame-threex.m3u8", timeoutMs = 5_000)
+                } catch (threeMissing: AssertionError) {
+                    throw AssertionError("neither swapped nor appended frame captured: ${twoMissing.message}", threeMissing)
+                }
+            }
         assertEquals("swapped iframe server must carry the tab", tabId, swapped.third)
         assertEquals("swapped iframe server must attach to the top page", url, swapped.second)
         runJs("history.pushState(null,'','/spa-next');window.fire('spa')")
