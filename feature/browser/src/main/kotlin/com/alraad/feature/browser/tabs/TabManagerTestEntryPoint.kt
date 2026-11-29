@@ -15,4 +15,10 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 interface TabManagerTestEntryPoint {
     fun tabManager(): TabManager
+
+    fun streamSniffer(): com.alraad.feature.browser.sniffer.StreamSniffer
+
+    fun diagnosticsLogger(): com.alraad.core.common.contracts.DiagnosticsLogger
+
+    fun settings(): com.alraad.core.common.contracts.SettingsRepository
 }
