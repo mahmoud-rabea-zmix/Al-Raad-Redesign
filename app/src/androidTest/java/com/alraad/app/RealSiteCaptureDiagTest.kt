@@ -156,6 +156,12 @@ class RealSiteCaptureDiagTest {
                         "headers=${st.headers.keys.sorted()} page=${redact(page)} tab=${tab != null}"
                 }
             log("observed=${observed.size}\n" + lines.joinToString("\n"))
+            val diag = kotlinx.coroutines.runBlocking { entry.diagnosticsLogger().exportAsText() }
+            val blocked = diag.lines().filter { it.startsWith("url=") && diag.contains("Blocked") }
+            val blockedUrls =
+                diag.lines().withIndex().filter { it.value.contains("\tBlocked\t") }
+                    .map { v -> redact(v.value.substringAfter("url=", "").substringBefore(',')) }
+            log("adblockBlocked=${blockedUrls.size} sample=${blockedUrls.distinct().take(25)} unusedLines=${blocked.size}")
         } finally {
             entry.streamSniffer().unregisterObservationListener(listener)
             log("done")
