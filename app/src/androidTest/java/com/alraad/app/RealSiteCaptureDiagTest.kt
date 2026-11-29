@@ -98,10 +98,14 @@ class RealSiteCaptureDiagTest {
             // onMain returns null only when the main thread did not answer; "" means answered with no url yet.
             last = if (view == null) "no-view" else onMain { view.url ?: "" }?.ifEmpty { "no-url-yet" } ?: "main-unresponsive"
             val h = runCatching { android.net.Uri.parse(last).host }.getOrNull().orEmpty()
-            if (h == host || h.endsWith(".$host")) return
+            if (h == host || h.endsWith(".$host")) {
+                log("navigated: host=$h url=${redact(last)} (a URL is not page-pixel proof; see the loaded screenshot)")
+                return
+            }
             pump(250)
         }
-        log("NOT NAVIGATED to $host within ${timeoutMs}ms; last=${redact(last)}")
+        val lastHost = runCatching { android.net.Uri.parse(last).host }.getOrNull()
+        log("NOT NAVIGATED to $host within ${timeoutMs}ms; lastHost=$lastHost last=${redact(last)}")
         // Plain state reads, no Compose sync: did the submit reach TabManager, and did the WebView ever get a url?
         val tabState = entry.tabManager().state.value
         log("tab state: active=${tabState.activeTabId != null} tabUrls=${tabState.tabs.map { redact(it.url) }}")
@@ -199,10 +203,16 @@ class RealSiteCaptureDiagTest {
      * frozen. advanceTimeBy dispatches frames; it does not wait for the composition to become idle, so a looping
      * animation cannot hold it.
      */
+    private var firstPumpLogged = false
+
     private fun pump(ms: Long) {
         val end = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < end) {
             composeRule.mainClock.advanceTimeBy(100)
+            if (!firstPumpLogged) {
+                firstPumpLogged = true
+                log("first pump completed: the test clock advanced a frame (a missing line means frame advancement stalled)")
+            }
             Thread.sleep(100)
         }
     }
@@ -323,7 +333,7 @@ class RealSiteCaptureDiagTest {
                     .map { v -> redact(v.value.substringAfter("url=", "").substringBefore(',')) }
             log("adblockBlocked=${blockedUrls.size} sample=${blockedUrls.distinct().take(25)} unusedLines=${blocked.size}")
         } finally {
-            composeRule.mainClock.autoAdvance = true
+            // autoAdvance stays false on purpose: the rule is per test, and restoring true into a loading page could wait on a looping animation.
             entry.streamSniffer().unregisterObservationListener(listener)
             log("done")
         }
