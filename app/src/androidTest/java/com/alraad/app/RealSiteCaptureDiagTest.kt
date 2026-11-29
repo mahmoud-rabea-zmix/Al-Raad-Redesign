@@ -279,6 +279,16 @@ class RealSiteCaptureDiagTest {
     @Test(timeout = 240_000)
     fun smoke() = runSite("smoke", "https://shahid.mbc.net/en", emptyList(), 20)
 
+    /** Freely playable public HLS test stream (hls.js demo, Mux test stream); no login, no DRM. Normal ad-block settings. */
+    @Test(timeout = 300_000)
+    fun alt() =
+        runSite(
+            "alt",
+            "https://hlsjs.video-dev.org/demo/?src=https%3A%2F%2Ftest-streams.mux.dev%2Fx36xhzz%2Furl_8%2F193039199_mp4_h264_aac_fhd_7.m3u8",
+            emptyList(),
+            30,
+        )
+
     @Test(timeout = 300_000)
     fun egybest() = runSite("egybest", "https://www.egybest.co.in/", emptyList(), 60)
 
@@ -355,7 +365,7 @@ class RealSiteCaptureDiagTest {
                 }
             }
             if (name == "shahid") refreshOnChannelPage()
-            if (stages.isNotEmpty()) {
+            if (stages.isNotEmpty() || name == "alt") {
                 log(
                     "play=" +
                         evalString(
