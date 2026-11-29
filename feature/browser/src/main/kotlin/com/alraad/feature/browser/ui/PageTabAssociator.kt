@@ -6,7 +6,9 @@ class PageTabAssociator {
         object : LinkedHashMap<String, String>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > MAX_PAGE_MAPPINGS
         }
-    private var lastRequestedNavigation: Pair<String, String>? = null
+
+    // Per tab: the last tab.url already applied to its WebView (app-issued load or a finished page).
+    private val syncedTabUrls = mutableMapOf<String, String>()
     private var lastBoundTabId: String? = null
 
     @Synchronized
@@ -15,7 +17,7 @@ class PageTabAssociator {
         tabUrl: String,
         webViewUrl: String?,
     ): Boolean {
-        return tabUrl.isNotBlank() && tabUrl != webViewUrl && (tabId to tabUrl) != lastRequestedNavigation
+        return tabUrl.isNotBlank() && tabUrl != webViewUrl && syncedTabUrls[tabId] != tabUrl
     }
 
     @Synchronized
@@ -23,7 +25,6 @@ class PageTabAssociator {
         tabId: String,
         tabUrl: String,
     ) {
-        lastRequestedNavigation = tabId to tabUrl
         pageTabIds.entries.removeAll { it.value == tabId }
         // One WebView has one in-flight top-level navigation per tab. Repeated
         // address-bar / shouldOverride callbacks must not leave stale pending owners.
@@ -32,13 +33,25 @@ class PageTabAssociator {
         if (pendingNavigationTabs.size > MAX_PENDING_NAVIGATIONS) pendingNavigationTabs.removeAt(0)
     }
 
+    /**
+     * The app issued a load for [tabUrl]. Navigations that start inside the WebView (link, history,
+     * script) are not recorded here, so a stale tab URL is never replayed over them.
+     */
+    @Synchronized
+    fun markLoadIssued(
+        tabId: String,
+        tabUrl: String,
+    ) {
+        syncedTabUrls[tabId] = tabUrl
+    }
+
     /** Remove navigation and page ownership state for tabs that have been closed. */
     @Synchronized
     fun retainTabs(activeTabIds: Set<String>) {
         pendingNavigationTabs.removeAll { it.second !in activeTabIds }
         pageTabIds.entries.removeAll { it.value !in activeTabIds }
         if (lastBoundTabId !in activeTabIds) lastBoundTabId = null
-        if (lastRequestedNavigation?.first !in activeTabIds) lastRequestedNavigation = null
+        syncedTabUrls.keys.removeAll { it !in activeTabIds }
     }
 
     @Synchronized
@@ -81,7 +94,11 @@ class PageTabAssociator {
     }
 
     @Synchronized
-    fun onPageFinished(url: String): String? = pageTabIds[url]
+    fun onPageFinished(url: String): String? =
+        pageTabIds[url]?.also { owner ->
+            // The tab URL is about to follow this finished page, so it is in sync with the WebView.
+            syncedTabUrls[owner] = url
+        }
 
     @Synchronized
     fun tabIdForPage(url: String?): String? =

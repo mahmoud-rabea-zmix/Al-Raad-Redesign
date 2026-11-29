@@ -96,6 +96,7 @@ private fun syncTabUrl(
         )
     }
     if (load) {
+        pageTabAssociator.markLoadIssued(activeTab.id, activeTab.url)
         pageTabAssociator.recordRequest(activeTab.id, activeTab.url)
         onLoadingChange(true)
         probeLog(

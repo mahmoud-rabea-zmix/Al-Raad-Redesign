@@ -99,4 +99,46 @@ class PageTabAssociatorTest {
         assertNull(associator.tabIdForPage("https://closed.example/"))
         assertNull(associator.tabIdForPage("https://closed.example/next"))
     }
+
+    @Test
+    fun `webview initiated navigation in flight is not overwritten by the previous tab url`() {
+        val associator = PageTabAssociator()
+        val a = "https://a.example/"
+        val b = "https://a.example/b"
+        assertTrue(associator.shouldLoad("tabA", a, null))
+        associator.markLoadIssued("tabA", a)
+        associator.recordRequest("tabA", a)
+        associator.onPageStartedWithContext(a, "tabA")
+        assertEquals("tabA", associator.onPageFinished(a))
+        // The WebView navigates itself to b while the tab URL still says a.
+        assertFalse(associator.shouldLoad("tabA", a, b))
+        associator.onPageStartedWithContext(b, "tabA")
+        assertEquals("tabA", associator.onPageFinished(b))
+        // Tab URL follows to b, then the WebView starts c on its own: b must not be replayed.
+        assertFalse(associator.shouldLoad("tabA", b, "https://a.example/c"))
+    }
+
+    @Test
+    fun `explicit new tab url loads even while another navigation is in flight`() {
+        val associator = PageTabAssociator()
+        val a = "https://a.example/"
+        associator.markLoadIssued("tabA", a)
+        associator.recordRequest("tabA", a)
+        associator.onPageStartedWithContext(a, "tabA")
+        associator.onPageFinished(a)
+        assertTrue(associator.shouldLoad("tabA", "https://typed.example/", "https://a.example/slow"))
+        associator.markLoadIssued("tabA", "https://typed.example/")
+        assertFalse(associator.shouldLoad("tabA", "https://typed.example/", "https://a.example/slow"))
+    }
+
+    @Test
+    fun `sync state is owned per tab and dropped with the tab`() {
+        val associator = PageTabAssociator()
+        val shared = "https://shared.example/"
+        associator.markLoadIssued("tabA", shared)
+        assertFalse(associator.shouldLoad("tabA", shared, null))
+        assertTrue(associator.shouldLoad("tabB", shared, null))
+        associator.retainTabs(setOf("tabB"))
+        assertTrue(associator.shouldLoad("tabA", shared, null))
+    }
 }

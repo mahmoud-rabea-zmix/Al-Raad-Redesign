@@ -184,12 +184,26 @@ class RuntimeBrowserBackTest {
         expectedTitle: String,
         timeoutMs: Long = 30_000,
     ) {
-        composeRule.waitUntil(timeoutMillis = timeoutMs) {
-            onMain {
-                activeWebViewOnMain()?.let { webView ->
-                    webView.url == expectedUrl && webView.progress == 100 && webView.title == expectedTitle
-                } == true
+        try {
+            composeRule.waitUntil(timeoutMillis = timeoutMs) {
+                onMain {
+                    activeWebViewOnMain()?.let { webView ->
+                        webView.url == expectedUrl && webView.progress == 100 && webView.title == expectedTitle
+                    } == true
+                }
             }
+        } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+            val actual =
+                onMain {
+                    activeWebViewOnMain()?.let { "url=${it.url} progress=${it.progress} title=${it.title}" } ?: "no active WebView"
+                }
+            val state = tabManager.state.value
+            throw AssertionError(
+                "Load not finished: expected url=$expectedUrl progress=100 title=$expectedTitle; actual $actual " +
+                    "tabs=${state.tabs.map { it.id.take(4) to it.url }} active=${state.activeTabId?.take(4)} " +
+                    "serverRequests=${activeServer?.requestCount} logs=${webViewLogs()}",
+                timeout,
+            )
         }
     }
 
