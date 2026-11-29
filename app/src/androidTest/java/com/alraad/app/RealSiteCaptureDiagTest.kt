@@ -43,19 +43,32 @@ class RealSiteCaptureDiagTest {
         return "${u.scheme}://${u.host}${u.path.orEmpty()}" + if (u.query != null) "?<${u.query!!.length} chars>" else ""
     }
 
-    private fun activeView(): WebView? {
-        var view: WebView? = null
-        instrumentation.runOnMainSync {
-            val id = entry.tabManager().state.value.activeTabId
-            view = id?.let { entry.tabManager().webViewPool(instrumentation.targetContext.applicationContext).get(it) }
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Runs [block] on the main thread without ever blocking the caller past [timeoutMs]; null when main did not answer. */
+    private fun <T> onMain(
+        timeoutMs: Long = 5_000,
+        block: () -> T,
+    ): T? {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val out = java.util.concurrent.atomic.AtomicReference<T?>(null)
+        mainHandler.post {
+            out.set(runCatching(block).getOrNull())
+            latch.countDown()
         }
-        return view
+        return if (latch.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) out.get() else null
     }
 
+    private fun activeView(): WebView? =
+        onMain {
+            val id = entry.tabManager().state.value.activeTabId
+            id?.let { entry.tabManager().webViewPool(instrumentation.targetContext.applicationContext).get(it) }
+        }
+
     private fun evalString(js: String): String {
-        val view = activeView() ?: return "noview"
+        val view = activeView() ?: return "noview-or-main-unresponsive"
         val result = java.util.concurrent.atomic.AtomicReference<String>("pending")
-        instrumentation.runOnMainSync { view.evaluateJavascript(js) { result.set(it) } }
+        mainHandler.post { view.evaluateJavascript(js) { result.set(it) } }
         val end = System.currentTimeMillis() + 5_000
         while (result.get() == "pending" && System.currentTimeMillis() < end) Thread.sleep(100)
         return result.get()
@@ -69,10 +82,7 @@ class RealSiteCaptureDiagTest {
             "return 'clicked:'+c.tagName+':'+((e.innerText||e.getAttribute('alt')||'').trim().slice(0,30));})()"
 
     private fun settle(seconds: Int) {
-        repeat(seconds / 2) {
-            composeRule.waitForIdle()
-            Thread.sleep(2_000)
-        }
+        repeat(seconds / 2) { Thread.sleep(2_000) }
     }
 
     private fun pageState(): String =
@@ -82,65 +92,73 @@ class RealSiteCaptureDiagTest {
                 "login:!!document.querySelector('input[type=password]')})",
         )
 
-    @Test(timeout = 900_000)
-    fun diagnoseThreeSites() {
+    @Test(timeout = 420_000)
+    fun rotana() = runSite("rotana", "https://rotana.net/ar", listOf("سينما|cinema", "كلاسيك|classic"), 25)
+
+    @Test(timeout = 420_000)
+    fun shahid() = runSite("shahid", "https://shahid.mbc.net/en", listOf("^ok$|accept", "live|بث", "mbc ?2"), 25)
+
+    @Test(timeout = 300_000)
+    fun egybest() = runSite("egybest", "https://www.egybest.co.in/", emptyList(), 60)
+
+    private fun log(line: String) {
+        report.appendLine(line)
+        writeText("scenario-realsite-$site-log-${logCount++}.txt", report.toString())
+    }
+
+    private var site = ""
+    private var logCount = 0
+
+    private fun runSite(
+        name: String,
+        url: String,
+        stages: List<String>,
+        loadWait: Int,
+    ) {
+        site = name
         val listener = StreamObservationListener { stream, pageUrl, tabId -> observed += Triple(stream, pageUrl, tabId) }
         entry.streamSniffer().registerObservationListener(listener)
-        // Stages are ordinary taps on visible site UI, chosen from the user's named targets. Nothing is typed and no login is attempted.
-        val sites =
-            listOf(
-                Triple("rotana", "https://rotana.net/ar", listOf("سينما|cinema", "كلاسيك|classic")),
-                Triple("shahid", "https://shahid.mbc.net/en", listOf("^ok$|accept", "live|بث", "mbc ?2")),
-                Triple("egybest", "https://www.egybest.co.in/", emptyList()),
-            )
         try {
-            for ((name, url, stages) in sites) {
-                observed.clear()
-                report.appendLine("=== $name $url")
-                composeRule.waitUntil(20_000) { composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
-                composeRule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement(url)
-                composeRule.onAllNodes(hasSetTextAction()).onFirst().performImeAction()
-                settle(if (name == "egybest") 60 else 30)
-                report.appendLine("load: ${pageState()} loadObserved=${observed.size}")
-                capture("scenario-realsite-$name-loaded.png")
-                for ((i, regex) in stages.withIndex()) {
-                    report.appendLine("stage$i /$regex/ -> ${evalString(clickJs(regex))}")
-                    settle(15)
-                    report.appendLine("  state: ${pageState()} observed=${observed.size}")
-                    capture("scenario-realsite-$name-stage$i.png")
-                }
-                if (stages.isNotEmpty()) {
-                    report.appendLine(
-                        "play=" +
-                            evalString(
-                                "(function(){var v=document.querySelector('video');if(!v)return 'novideo';v.muted=true;v.play();" +
-                                    "return 'tried rs='+v.readyState})()",
-                            ),
-                    )
-                    settle(20)
-                    report.appendLine(
-                        "video=" +
-                            evalString(
-                                "(function(){var v=document.querySelector('video');return v?JSON.stringify({rs:v.readyState,paused:v.paused," +
-                                    "t:v.currentTime,err:v.error?v.error.code:null,src:(v.currentSrc||'').split('?')[0].slice(0,120)}):'novideo'})()",
-                            ),
-                    )
-                    capture("scenario-realsite-$name-after.png")
-                }
-                val tabs = entry.tabManager().state.value
-                report.appendLine("tabs=${tabs.tabs.size} active=${redact(tabs.tabs.firstOrNull { it.id == tabs.activeTabId }?.url)}")
-                report.appendLine("observed=${observed.size}")
-                for ((st, page, tab) in observed.toList().distinctBy { redact(it.first.url) }.take(40)) {
-                    report.appendLine(
-                        "  ${st.source} ${st.format} drm=${st.drmLicenseUrl != null} ${redact(st.url)} " +
-                            "headers=${st.headers.keys.sorted()} page=${redact(page)} tab=${tab != null}",
-                    )
-                }
+            log("=== $name $url")
+            composeRule.waitUntil(20_000) { composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            composeRule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement(url)
+            composeRule.onAllNodes(hasSetTextAction()).onFirst().performImeAction()
+            settle(loadWait)
+            log("load: ${pageState()} observed=${observed.size}")
+            capture("scenario-realsite-$name-loaded.png")
+            for ((i, regex) in stages.withIndex()) {
+                log("stage$i /$regex/ -> ${evalString(clickJs(regex))}")
+                settle(15)
+                log("  state: ${pageState()} observed=${observed.size}")
+                capture("scenario-realsite-$name-stage$i.png")
             }
+            if (stages.isNotEmpty()) {
+                log(
+                    "play=" +
+                        evalString(
+                            "(function(){var v=document.querySelector('video');if(!v)return 'novideo';v.muted=true;v.play();" +
+                                "return 'tried rs='+v.readyState})()",
+                        ),
+                )
+                settle(15)
+                log(
+                    "video=" +
+                        evalString(
+                            "(function(){var v=document.querySelector('video');return v?JSON.stringify({rs:v.readyState,paused:v.paused," +
+                                "t:v.currentTime,err:v.error?v.error.code:null,src:(v.currentSrc||'').split('?')[0].slice(0,120)}):'novideo'})()",
+                        ),
+                )
+                capture("scenario-realsite-$name-after.png")
+            }
+            val lines =
+                observed.toList().distinctBy { redact(it.first.url) }.take(40).map { (st, page, tab) ->
+                    "  ${st.source} ${st.format} drm=${st.drmLicenseUrl != null} ${redact(st.url)} " +
+                        "headers=${st.headers.keys.sorted()} page=${redact(page)} tab=${tab != null}"
+                }
+            log("observed=${observed.size}\n" + lines.joinToString("\n"))
         } finally {
             entry.streamSniffer().unregisterObservationListener(listener)
-            instrumentation.runOnMainSync { entry.tabManager().reset() }
-            writeText("scenario-realsite-report.txt", report.toString())
+            log("done")
         }
     }
 
@@ -160,7 +178,6 @@ class RealSiteCaptureDiagTest {
     }
 
     private fun capture(name: String) {
-        composeRule.waitForIdle()
         val shot = instrumentation.uiAutomation.takeScreenshot() ?: return
         val values =
             ContentValues().apply {
