@@ -258,7 +258,14 @@ class RuntimeFetchXhrCaptureTest {
         val spa = awaitJsBridge("/media/spa.m3u8")
         assertEquals(tabId, spa.third)
         val spaNet = awaitJsBridge("/media/spa.m3u8", StreamSource.NETWORK)
-        assertEquals("network path after pushState must keep the tab", tabId, spaNet.third)
+        val spaObservations =
+            observed.filter { it.first.url.endsWith("/media/spa.m3u8") }.map { Triple(it.first.source, it.second, it.third) }
+        assertEquals(
+            "network path after pushState must keep the tab; NETWORK observation: pageUrl=${spaNet.second} tab=${spaNet.third} " +
+                "expectedPage=$url all=$spaObservations",
+            tabId,
+            spaNet.third,
+        )
         assertEquals("pushState must not detach the stream from its page", url, spa.second)
         runJs("location.hash='#s2';window.fire('hash')")
         val hash = awaitJsBridge("/media/hash.m3u8")

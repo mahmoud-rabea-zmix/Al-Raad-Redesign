@@ -89,6 +89,8 @@ fun BrowserWebView(
                     webChromeClient = PopupBlockingWebChromeClient(environment.diagnosticsLogger)
                     webViewClient =
                         environment.webViewIntegration.webViewClient(
+                            // This WebView's own page (the in-flight one when rebuilt mid-load), so network requests keep their tab.
+                            initialPageUrl = (startedPages[this]?.first ?: url)?.takeIf { it.startsWith("http") },
                             onNavigationRequested = { webView, url ->
                                 startedPages.remove(webView)
                                 jsBridge.clearPage()

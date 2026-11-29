@@ -57,12 +57,14 @@ class WebViewIntegrationHelper
             onNavigationRequested: (WebView, String) -> Unit = { _, _ -> },
             onUrlVisited: (WebView, String) -> Unit = { _, _ -> },
             onPageCommitVisible: (WebView, String) -> Unit = { _, _ -> },
+            initialPageUrl: String? = null,
         ): WebViewClient =
             object : WebViewClient() {
                 // Cached from UI-thread navigation callbacks: shouldInterceptRequest runs
                 // off the WebView UI thread, so reading view.url here would touch WebView
                 // state on the wrong thread.
-                @Volatile private var currentPageUrl: String? = null
+                // Seeded for a client attached to an already-loaded WebView (tab switch, rebuild), which gets no page start.
+                @Volatile private var currentPageUrl: String? = initialPageUrl
 
                 override fun onPageStarted(
                     view: WebView,
