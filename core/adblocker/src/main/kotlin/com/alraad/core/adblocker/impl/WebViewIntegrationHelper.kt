@@ -51,16 +51,20 @@ class WebViewIntegrationHelper
         }
 
         fun webViewClient(
-            onPageFinished: (WebView) -> Unit = {},
+            onPageFinished: (WebView, String) -> Unit = { _, _ -> },
             onRequestObserved: (url: String, headers: Map<String, String>, pageUrl: String?) -> Unit = { _, _, _ -> },
             onPageStart: (WebView, String) -> Unit = { _, _ -> },
             onNavigationRequested: (WebView, String) -> Unit = { _, _ -> },
+            onUrlVisited: (WebView, String) -> Unit = { _, _ -> },
+            onPageCommitVisible: (WebView, String) -> Unit = { _, _ -> },
+            initialPageUrl: String? = null,
         ): WebViewClient =
             object : WebViewClient() {
                 // Cached from UI-thread navigation callbacks: shouldInterceptRequest runs
                 // off the WebView UI thread, so reading view.url here would touch WebView
                 // state on the wrong thread.
-                @Volatile private var currentPageUrl: String? = null
+                // Seeded for a client attached to an already-loaded WebView (tab switch, rebuild), which gets no page start.
+                @Volatile private var currentPageUrl: String? = initialPageUrl
 
                 override fun onPageStarted(
                     view: WebView,
@@ -72,11 +76,21 @@ class WebViewIntegrationHelper
                     super.onPageStarted(view, url, favicon)
                 }
 
+                override fun onPageCommitVisible(
+                    view: WebView,
+                    url: String,
+                ) {
+                    onPageCommitVisible(view, url)
+                    super.onPageCommitVisible(view, url)
+                }
+
                 override fun doUpdateVisitedHistory(
                     view: WebView,
                     url: String,
                     isReload: Boolean,
                 ) {
+                    // Publish the tab mapping before the cached URL, so a racing request never sees an unmapped URL.
+                    onUrlVisited(view, url)
                     currentPageUrl = url
                     super.doUpdateVisitedHistory(view, url, isReload)
                 }
@@ -186,7 +200,7 @@ class WebViewIntegrationHelper
                             null,
                         )
                     }
-                    onPageFinished(view)
+                    onPageFinished(view, url)
                 }
             }
 

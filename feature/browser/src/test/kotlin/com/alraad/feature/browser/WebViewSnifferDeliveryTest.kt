@@ -103,4 +103,23 @@ class WebViewSnifferDeliveryTest {
         client.shouldInterceptRequest(view, request("https://cdn-b.example/movie.m3u8"))
         assertEquals(listOf("https://second.example/nav", "https://second.example/nav"), observed)
     }
+
+    @Test fun `a client attached to an already loaded page reports the seeded page URL until a navigation callback`() {
+        val observed = mutableListOf<String?>()
+        val helper = WebViewIntegrationHelper(allowAll, logger, CoroutineScope(Dispatchers.Main))
+        val view = WebView(org.robolectric.RuntimeEnvironment.getApplication())
+        val client =
+            helper.webViewClient(
+                initialPageUrl = "https://retained.example/page",
+                onRequestObserved = { _, _, pageUrl -> observed += pageUrl },
+            )
+        client.shouldInterceptRequest(view, request("https://cdn-c.example/movie.m3u8"))
+        client.doUpdateVisitedHistory(view, "https://retained.example/page#next", false)
+        client.shouldInterceptRequest(view, request("https://cdn-c.example/other.m3u8"))
+        assertEquals(listOf("https://retained.example/page", "https://retained.example/page#next"), observed)
+        val unseeded = mutableListOf<String?>()
+        helper.webViewClient(onRequestObserved = { _, _, pageUrl -> unseeded += pageUrl })
+            .shouldInterceptRequest(view, request("https://cdn-c.example/movie.m3u8"))
+        assertEquals(listOf<String?>(null), unseeded)
+    }
 }
