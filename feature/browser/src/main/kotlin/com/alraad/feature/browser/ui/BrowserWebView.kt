@@ -50,6 +50,7 @@ fun BrowserWebView(
                                         webView.clearHistory()
                                         if (tabs.state.value.activeTabId == activeTab.id) onLoadingChange(false)
                                     } else {
+                                        pageTabAssociator.markPageFinished(activeTab.id, url)
                                         val owner = pageTabAssociator.onPageFinished(url)
                                         if (owner == tabs.state.value.activeTabId) onLoadingChange(false)
                                         owner?.let { handlers.actions.onPageFinished(it, url, webView.title ?: "") }

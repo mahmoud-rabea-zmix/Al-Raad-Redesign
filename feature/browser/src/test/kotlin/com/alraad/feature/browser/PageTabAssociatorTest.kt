@@ -110,10 +110,12 @@ class PageTabAssociatorTest {
         associator.recordRequest("tabA", a)
         associator.onPageStartedWithContext(a, "tabA")
         assertEquals("tabA", associator.onPageFinished(a))
+        associator.markPageFinished("tabA", a)
         // The WebView navigates itself to b while the tab URL still says a.
         assertFalse(associator.shouldLoad("tabA", a, b))
         associator.onPageStartedWithContext(b, "tabA")
         assertEquals("tabA", associator.onPageFinished(b))
+        associator.markPageFinished("tabA", b)
         // Tab URL follows to b, then the WebView starts c on its own: b must not be replayed.
         assertFalse(associator.shouldLoad("tabA", b, "https://a.example/c"))
     }
@@ -125,7 +127,7 @@ class PageTabAssociatorTest {
         associator.markLoadIssued("tabA", a)
         associator.recordRequest("tabA", a)
         associator.onPageStartedWithContext(a, "tabA")
-        associator.onPageFinished(a)
+        associator.markPageFinished("tabA", a)
         assertTrue(associator.shouldLoad("tabA", "https://typed.example/", "https://a.example/slow"))
         associator.markLoadIssued("tabA", "https://typed.example/")
         assertFalse(associator.shouldLoad("tabA", "https://typed.example/", "https://a.example/slow"))
@@ -138,7 +140,12 @@ class PageTabAssociatorTest {
         associator.markLoadIssued("tabA", shared)
         assertFalse(associator.shouldLoad("tabA", shared, null))
         assertTrue(associator.shouldLoad("tabB", shared, null))
+        // Two tabs finishing the same URL are tracked by their own WebView owner, not by the URL.
+        associator.markPageFinished("tabB", shared)
+        assertFalse(associator.shouldLoad("tabB", shared, null))
+        assertFalse(associator.shouldLoad("tabA", shared, null))
         associator.retainTabs(setOf("tabB"))
         assertTrue(associator.shouldLoad("tabA", shared, null))
+        assertFalse(associator.shouldLoad("tabB", shared, null))
     }
 }

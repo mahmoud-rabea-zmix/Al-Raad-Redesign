@@ -45,6 +45,18 @@ class PageTabAssociator {
         syncedTabUrls[tabId] = tabUrl
     }
 
+    /**
+     * [tabId]'s own WebView finished [url]. The caller passes the tab that owns that WebView, not a
+     * URL lookup, so two tabs on the same URL stay independent. The tab URL follows this page.
+     */
+    @Synchronized
+    fun markPageFinished(
+        tabId: String,
+        url: String,
+    ) {
+        syncedTabUrls[tabId] = url
+    }
+
     /** Remove navigation and page ownership state for tabs that have been closed. */
     @Synchronized
     fun retainTabs(activeTabIds: Set<String>) {
@@ -94,11 +106,7 @@ class PageTabAssociator {
     }
 
     @Synchronized
-    fun onPageFinished(url: String): String? =
-        pageTabIds[url]?.also { owner ->
-            // The tab URL is about to follow this finished page, so it is in sync with the WebView.
-            syncedTabUrls[owner] = url
-        }
+    fun onPageFinished(url: String): String? = pageTabIds[url]
 
     @Synchronized
     fun tabIdForPage(url: String?): String? =
