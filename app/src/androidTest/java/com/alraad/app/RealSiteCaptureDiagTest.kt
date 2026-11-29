@@ -9,7 +9,9 @@ import android.provider.MediaStore
 import android.webkit.WebView
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
@@ -145,6 +147,18 @@ class RealSiteCaptureDiagTest {
             settle(15)
             log("refresh $i: observed $before -> ${observed.size} state=${pageState()}")
             capture("scenario-realsite-$site-refresh$i.png")
+        }
+    }
+
+    /** Taps the app's own "play" button for the discovered stream and records what the native player screen shows. */
+    private fun playCapturedStream() {
+        log("player step: clicking the app's play button for the discovered stream")
+        composeRule.onNodeWithText("تشغيل").performClick()
+        for (sec in listOf(5, 10, 15)) {
+            settle(sec)
+            val err = composeRule.onAllNodesWithText("تعذر تشغيل البث", substring = true).fetchSemanticsNodes().size
+            log("player t+${sec}s: playbackFailedNodes=$err")
+            capture("scenario-realsite-alt-player-$sec.png")
         }
     }
 
@@ -382,6 +396,7 @@ class RealSiteCaptureDiagTest {
                         ),
                 )
                 capture("scenario-realsite-$name-after.png")
+                if (name == "alt") playCapturedStream()
             }
             val lines =
                 observed.toList().distinctBy { redact(it.first.url) }.take(40).map { (st, page, tab) ->
