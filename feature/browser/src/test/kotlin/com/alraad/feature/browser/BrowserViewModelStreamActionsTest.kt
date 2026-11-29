@@ -364,7 +364,7 @@ class BrowserViewModelStreamActionsTest {
             classicHeaders,
             pageUrl = classicPage,
             tabId = tab.id,
-            documentId = "rotana-doc",
+            documentId = "video-doc",
         )
         assertEquals(
             listOf("https://media.example/channel-one/index.m3u8"),
@@ -372,7 +372,7 @@ class BrowserViewModelStreamActionsTest {
         )
 
         // The page switches media route inside the same top-level document (hash/pushState).
-        viewModel.recordPageUrlChanged(tab.id, dramaPage, "rotana-doc")
+        viewModel.recordPageUrlChanged(tab.id, dramaPage, "video-doc")
         assertTrue(viewModel.detectedStreams.value.isEmpty())
 
         // A late request callback still tagged with the previous route must not restore it.
@@ -381,7 +381,7 @@ class BrowserViewModelStreamActionsTest {
             classicHeaders,
             pageUrl = classicPage,
             tabId = tab.id,
-            documentId = "rotana-doc",
+            documentId = "video-doc",
         )
         assertTrue(viewModel.detectedStreams.value.isEmpty())
 
@@ -391,13 +391,13 @@ class BrowserViewModelStreamActionsTest {
             dramaHeaders,
             pageUrl = dramaPage,
             tabId = tab.id,
-            documentId = "rotana-doc",
+            documentId = "video-doc",
         )
         val current = viewModel.detectedStreams.value.single()
         assertEquals("https://media.example/channel-two/index.m3u8", current.stream.url)
         assertEquals(dramaPage, current.sourcePageUrl)
         assertEquals(tab.id, current.sourceTabId)
-        assertEquals("rotana-doc", current.documentId)
+        assertEquals("video-doc", current.documentId)
         assertEquals(dramaHeaders, current.stream.headers)
     }
 
