@@ -102,6 +102,12 @@ class RealSiteCaptureDiagTest {
             pump(250)
         }
         log("NOT NAVIGATED to $host within ${timeoutMs}ms; last=${redact(last)}")
+        log(
+            "on failure only (reading semantics may itself sync Compose): set-text fields=" +
+                composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map {
+                    it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.EditableText)?.text?.let(::redact)
+                },
+        )
         capture("scenario-realsite-$site-notnavigated.png")
         throw AssertionError("requested navigation to $host not reached; last=${redact(last)}")
     }
