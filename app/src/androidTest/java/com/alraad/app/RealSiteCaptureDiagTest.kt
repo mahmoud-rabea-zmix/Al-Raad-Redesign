@@ -334,6 +334,21 @@ class RealSiteCaptureDiagTest {
                 settle(8)
                 log("  state: ${pageState()} (before: $before) observed=${observed.size}")
                 capture("scenario-realsite-$name-stage$i.png")
+                if (stage.regex.contains("main menu")) {
+                    settle(6)
+                    capture("scenario-realsite-$name-stage$i-late.png")
+                    log(
+                        "menu dump: " +
+                            evalString(
+                                "(function(){var o=[];[].slice.call(document.querySelectorAll('body *')).forEach(function(e){" +
+                                    "var cs=getComputedStyle(e);if(cs.position!=='fixed'&&cs.position!=='absolute')return;" +
+                                    "var r=e.getBoundingClientRect();if(r.width<150||r.height<150||cs.visibility==='hidden'||cs.display==='none')return;" +
+                                    "o.push(e.tagName+'#'+e.id+'['+(e.getAttribute('data-testid')||'')+'] '+Math.round(r.left)+','+Math.round(r.top)+' '+" +
+                                    "Math.round(r.width)+'x'+Math.round(r.height)+' op='+cs.opacity+' z='+cs.zIndex+' txt='+(e.innerText||'').replace(/\\s+/g,' ').slice(0,160))});" +
+                                    "return o.slice(0,12).join(' || ')})()",
+                            ),
+                    )
+                }
                 if (stage.overlay && locate(stage.regex, scroll = false) != null) {
                     // A regex match is not proof the dialog is still up (it can be unrelated text): record it as uncertain.
                     log("OVERLAY RECHECK: a /${stage.regex}/ match remains after the tap; UNCERTAIN, judge from the stage screenshot only")
