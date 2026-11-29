@@ -92,6 +92,26 @@ class SnifferJsBridgeTest {
         assertEquals(32, seen.size)
     }
 
+    @Test fun `iframe and same-origin pushState reports stay with the bound page and tab`() {
+        val sniffer = StreamSniffer(logger)
+        val seen = mutableListOf<Triple<String?, String?, String>>()
+        sniffer.registerObservationListener(StreamObservationListener { s, page, tab -> seen += Triple(page, tab, s.url) })
+        val bridge = SnifferJsBridge(sniffer)
+        val page = "https://watch.example/ep1"
+        bridge.bindPage(page, "tab-1")
+        val frame = payload("", "https://player.example/embed/2", "https://cdn.example/server2.m3u8")
+        bridge.onRequestObserved(JSONObject(frame).put("subFrame", true).toString())
+        bridge.onRequestObserved(payload("", "https://watch.example/ep1#server3", "https://cdn.example/server3.m3u8"))
+        bridge.onRequestObserved(payload("", "https://other.example/", "https://cdn.example/stale.m3u8"))
+        assertEquals(
+            listOf(
+                Triple<String?, String?, String>(page, "tab-1", "https://cdn.example/server2.m3u8"),
+                Triple<String?, String?, String>(page, "tab-1", "https://cdn.example/server3.m3u8"),
+            ),
+            seen,
+        )
+    }
+
     @Test fun `static document-start script carries no token`() {
         val script = FetchXhrCaptureScript.buildStatic()
         assertTrue(script.contains("})(\"\");"))

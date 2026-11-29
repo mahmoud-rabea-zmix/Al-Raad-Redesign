@@ -58,6 +58,7 @@ fun AddressBar(
     modifier: Modifier = Modifier,
     onBookmarkClick: (() -> Unit)? = null,
     onExitClick: (() -> Unit)? = null,
+    tabsControl: (@Composable () -> Unit)? = null,
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -77,7 +78,7 @@ fun AddressBar(
             leadingIcon = {
                 Icon(
                     imageVector = if (currentUrl.startsWith("https://")) Icons.Filled.Lock else Icons.Filled.Warning,
-                    contentDescription = null,
+                    contentDescription = if (isRtl) "حالة أمان الصفحة" else "Page security",
                 )
             },
             trailingIcon = {
@@ -97,6 +98,7 @@ fun AddressBar(
                     },
                 ),
         )
+        tabsControl?.invoke()
         if (onExitClick != null) {
             TextButton(onClick = onExitClick, modifier = Modifier.testTag("browser_exit")) {
                 Text(stringResource(R.string.browser_exit))

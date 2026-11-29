@@ -36,9 +36,9 @@ class SnifferJsBridge(
         if (payload.isEmpty() || payload.length > MAX_PAYLOAD_LENGTH) return
         val json = runCatching { JSONObject(payload) }.getOrNull() ?: return
         val context = pageContext.get()
-        if (context == null || json.optString("pageUrl") != context.pageUrl) {
+        if (context == null) {
             // A document-start script can report before onPageStarted binds its page: hold a few for that page only.
-            if (context == null && isHttpUrl(json.optString("pageUrl"))) {
+            if (isHttpUrl(json.optString("pageUrl"))) {
                 synchronized(early) {
                     if (early.size >= MAX_EARLY) early.removeFirst()
                     early.addLast(payload)
@@ -46,6 +46,9 @@ class SnifferJsBridge(
             }
             return
         }
+        // pushState/#hash changes keep the origin and iframes report from a sub frame: both stay with the bound page's
+        // tab. A top-frame report from another origin is a stale document and is dropped.
+        if (!belongsToBoundPage(json, context.pageUrl)) return
         val token = json.optString("token")
         if (token.isNotEmpty() && token != context.token) return
         val url = json.optString("url").takeIf(::isHttpUrl) ?: return
@@ -78,6 +81,16 @@ class SnifferJsBridge(
                 }
             }
         }
+
+    private fun belongsToBoundPage(
+        json: JSONObject,
+        boundPage: String,
+    ): Boolean {
+        val reported = json.optString("pageUrl")
+        return reported == boundPage || json.optBoolean("subFrame") || origin(reported) == origin(boundPage)
+    }
+
+    private fun origin(value: String): String? = runCatching { URI(value) }.getOrNull()?.let { "${it.scheme}://${it.host}:${it.port}" }
 
     private fun isHttpUrl(value: String): Boolean =
         value.isNotBlank() && value.length <= MAX_URL_LENGTH &&

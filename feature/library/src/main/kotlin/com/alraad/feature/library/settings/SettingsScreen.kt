@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -44,8 +46,10 @@ fun SettingsScreen(
     val listsUpdating by viewModel.listsUpdating.collectAsState()
     val protection by viewModel.protection.collectAsState()
     androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refreshProtection() }
-    Column(modifier = modifier.fillMaxSize().padding(12.dp)) {
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
+        SettingsSectionTitle("التشخيص / Diagnostics")
         DiagnosticsEntryCard(onClick = onOpenDiagnostics)
+        SettingsSectionTitle("الإعدادات العامة / General")
         SettingToggle("حظر الإعلانات / Ad blocking", settings.adBlockEnabled) { on ->
             viewModel.update { it.copy(adBlockEnabled = on) }
         }
@@ -55,8 +59,7 @@ fun SettingsScreen(
         SettingToggle("المحتوى المختلط / Mixed content", settings.mixedContentAllowed) { on ->
             viewModel.update { it.copy(mixedContentAllowed = on) }
         }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        Text("قوائم الحجب / Block lists", style = MaterialTheme.typography.titleSmall)
+        SettingsSectionTitle("قوائم الحجب / Block lists")
         Text(protection.label(settings.adBlockEnabled), style = MaterialTheme.typography.bodySmall)
         blocklists.forEach { item ->
             val status =
@@ -66,7 +69,7 @@ fun SettingsScreen(
                     item.lastUpdated > 0 -> "آخر تحديث ${formatTimestamp(item.lastUpdated)}"
                     else -> "النسخة المدمجة فقط"
                 }
-            SettingToggle("${item.name} — $status", item.enabled) { on ->
+            SettingToggle(item.name, item.enabled, subtitle = status) { on ->
                 viewModel.setListEnabled(item.id, on)
             }
         }
@@ -84,13 +87,19 @@ fun SettingsScreen(
 private fun SettingToggle(
     label: String,
     checked: Boolean,
+    subtitle: String? = null,
     onChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }

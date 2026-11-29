@@ -26,8 +26,9 @@ import com.alraad.feature.browser.sniffer.StreamSniffer
 import com.alraad.feature.browser.sniffer.SubtitleSniffer
 import com.alraad.feature.browser.tabs.BrowserTab
 import com.alraad.feature.browser.tabs.TabManager
+import com.alraad.feature.browser.tabs.TabState
 
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 fun BrowserScreen(
     tabManager: TabManager,
@@ -40,6 +41,7 @@ fun BrowserScreen(
     handlers: BrowserHandlers = BrowserHandlers(),
     onExit: () -> Unit = {},
 ) {
+    EnsureDefaultTab(tabManager, settings.homepageUrl)
     val tabState by tabManager.state.collectAsState()
     val activeTab = tabState.tabs.firstOrNull { it.id == tabState.activeTabId }
     var isLoading by remember { mutableStateOf(false) }
@@ -64,7 +66,6 @@ fun BrowserScreen(
 
     BrowserTabLifecycle(
         tabManager = tabManager,
-        settings = settings,
         liveTabIds = liveTabIds,
         activeTabId = activeTab?.id,
         pageTabAssociators = pageTabAssociators,
@@ -85,6 +86,8 @@ fun BrowserScreen(
             activeTab = activeTab,
             isLoading = isLoading,
             handlers = handlers,
+            tabState = tabState,
+            tabManager = tabManager,
             onNavigate = { url ->
                 val id = tabState.activeTabId ?: tabManager.openTab(url).id
                 tabManager.updateTab(id, url = url)
@@ -102,10 +105,18 @@ fun BrowserScreen(
     }
 }
 
+/** The default tab exists before the first frame, so the toolbar never renders over an empty state. */
+@Composable
+private fun EnsureDefaultTab(
+    tabManager: TabManager,
+    homepageUrl: String,
+) {
+    remember(tabManager) { if (tabManager.state.value.tabs.isEmpty()) tabManager.openTab(homepageUrl) }
+}
+
 @Composable
 private fun BrowserTabLifecycle(
     tabManager: TabManager,
-    settings: AppSettings,
     liveTabIds: Set<String>,
     activeTabId: String?,
     pageTabAssociators: MutableMap<String, PageTabAssociator>,
@@ -135,9 +146,6 @@ private fun BrowserTabLifecycle(
             webViewPool.pauseAll()
             webViewPool.detachCallbacks()
         }
-    }
-    LaunchedEffect(Unit) {
-        if (tabManager.state.value.tabs.isEmpty()) tabManager.openTab(settings.homepageUrl)
     }
 }
 
@@ -186,6 +194,8 @@ private fun BrowserToolbar(
     activeTab: BrowserTab?,
     isLoading: Boolean,
     handlers: BrowserHandlers,
+    tabState: TabState,
+    tabManager: TabManager,
     onNavigate: (String) -> Unit,
     onExit: () -> Unit,
 ) {
@@ -195,6 +205,17 @@ private fun BrowserToolbar(
         onNavigate = onNavigate,
         onBookmarkClick = handlers.actions.onBookmark,
         onExitClick = onExit,
+        tabsControl = {
+            TabSwitcher(
+                state = tabState,
+                onSwitch = tabManager::switchTo,
+                onNewTab = { tabManager.openTab("") },
+                onClose = { id ->
+                    tabManager.closeTab(id)
+                    if (tabManager.state.value.tabs.isEmpty()) tabManager.openTab("")
+                },
+            )
+        },
     )
     DetectedStreamPicker(
         items = handlers.detectedStreams.streams,
