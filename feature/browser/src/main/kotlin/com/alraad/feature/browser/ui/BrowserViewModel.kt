@@ -204,10 +204,10 @@ class BrowserViewModel
                 val currentUrls = currentPageUrlsByTab.value[tabId].orEmpty()
                 if (url in currentUrls && currentUrls.size == 1) return@synchronized
 
-                // A same-document route change (including a channel hash/pushState change)
-                // is a new capture context even though WebView keeps the same document token.
-                // Retire the previous route so old stream/subtitle callbacks cannot repopulate
-                // the new route's card.
+                // A verified same-document URL transition (hash, pushState, replaceState, or
+                // an in-document redirect) starts a new capture context while retaining the
+                // owning document and tab. Keep only the new route eligible so callbacks
+                // carrying the previous route cannot repopulate the current card.
                 currentPageUrlsByTab.update { current -> current + (tabId to setOf(url)) }
                 streamsByTab.update { current -> current + (tabId to emptyList()) }
                 subtitlesByTab.update { current -> current + (tabId to emptyList()) }
