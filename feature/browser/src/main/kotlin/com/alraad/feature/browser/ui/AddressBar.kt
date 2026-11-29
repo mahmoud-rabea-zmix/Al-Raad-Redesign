@@ -1,5 +1,7 @@
 package com.alraad.feature.browser.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -63,14 +65,11 @@ fun AddressBar(
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val keyboardController = LocalSoftwareKeyboardController.current
     var text by remember(currentUrl) { mutableStateOf(currentUrl) }
-    Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             // URLs read left-to-right even inside the RTL shell.
             textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
@@ -98,18 +97,24 @@ fun AddressBar(
                     },
                 ),
         )
-        tabsControl?.invoke()
-        if (onExitClick != null) {
-            TextButton(onClick = onExitClick, modifier = Modifier.testTag("browser_exit")) {
-                Text(stringResource(R.string.browser_exit))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+        ) {
+            tabsControl?.invoke()
+            if (onExitClick != null) {
+                TextButton(onClick = onExitClick, modifier = Modifier.testTag("browser_exit")) {
+                    Text(stringResource(R.string.browser_exit))
+                }
             }
-        }
-        if (onBookmarkClick != null) {
-            IconButton(onClick = onBookmarkClick, modifier = Modifier.testTag("bookmark_action")) {
-                Icon(
-                    imageVector = Icons.Filled.Star,
-                    contentDescription = if (isRtl) "إضافة إلى الإشارات" else "Bookmark this page",
-                )
+            if (onBookmarkClick != null) {
+                IconButton(onClick = onBookmarkClick, modifier = Modifier.testTag("bookmark_action")) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = if (isRtl) "إضافة إلى الإشارات" else "Bookmark this page",
+                    )
+                }
             }
         }
     }
