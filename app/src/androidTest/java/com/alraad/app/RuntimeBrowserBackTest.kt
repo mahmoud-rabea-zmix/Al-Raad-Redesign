@@ -266,6 +266,13 @@ class RuntimeBrowserBackTest {
                 "poolHasActive=${activeWebViewOnMain() != null}"
         }
 
+    private fun historyEntries(webView: WebView): String =
+        onMain {
+            val list = webView.copyBackForwardList()
+            "index=${list.currentIndex} size=${list.size} " +
+                (0 until list.size).joinToString(prefix = "[", postfix = "]") { list.getItemAtIndex(it).url }
+        }
+
     private fun back() {
         Espresso.pressBackUnconditionally()
         composeRule.waitForIdle()
@@ -405,7 +412,7 @@ class RuntimeBrowserBackTest {
             assertFalse("Back must not leave the app while history exists", composeRule.activity.isFinishing)
 
             // At the history start, Back returns to the search screen and does not exit.
-            assertFalse(onMain { view1.canGoBack() })
+            assertFalse("History at start: ${historyEntries(view1)}", onMain { view1.canGoBack() })
             back()
             awaitUrl("about:blank")
             assertEquals("", tabManager.state.value.tabs.first { it.id == tab1 }.url)
