@@ -114,6 +114,8 @@ class RuntimeBrowserBackTest {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
             if (url() == expected) return
+            // Compose test recomposition only advances through test sync calls; a bare sleep leaves it frozen.
+            composeRule.waitForIdle()
             Thread.sleep(250)
         }
         capture("backtest-timeout-${System.currentTimeMillis()}.png")
