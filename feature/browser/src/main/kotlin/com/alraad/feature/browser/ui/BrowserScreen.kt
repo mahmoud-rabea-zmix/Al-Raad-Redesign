@@ -76,6 +76,7 @@ fun BrowserScreen(
         activeTab = activeTab,
         tabManager = tabManager,
         webViewPool = webViewPool,
+        pageTabAssociator = pageTabAssociator,
         onLoadingChange = { isLoading = it },
     )
 
@@ -208,6 +209,7 @@ private fun BrowserBackNavigation(
     activeTab: BrowserTab?,
     tabManager: TabManager,
     webViewPool: BrowserWebViewPool,
+    pageTabAssociator: PageTabAssociator,
     onLoadingChange: (Boolean) -> Unit,
 ) {
     BackHandler {
@@ -222,6 +224,8 @@ private fun BrowserBackNavigation(
                     loadUrl("about:blank")
                     clearHistory()
                 }
+                // The tab goes back to the search screen: its previous URL must load again if retyped.
+                pageTabAssociator.resetSynced(tab.id)
                 tabManager.updateTab(tab.id, url = "")
                 onLoadingChange(false)
             },

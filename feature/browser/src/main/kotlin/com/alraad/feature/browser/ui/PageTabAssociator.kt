@@ -57,6 +57,12 @@ class PageTabAssociator {
         syncedTabUrls[tabId] = url
     }
 
+    /** Forget what was applied to [tabId]'s WebView, e.g. when the tab returns to the blank search state. */
+    @Synchronized
+    fun resetSynced(tabId: String) {
+        syncedTabUrls.remove(tabId)
+    }
+
     /** Remove navigation and page ownership state for tabs that have been closed. */
     @Synchronized
     fun retainTabs(activeTabIds: Set<String>) {

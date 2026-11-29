@@ -148,4 +148,17 @@ class PageTabAssociatorTest {
         assertTrue(associator.shouldLoad("tabA", shared, null))
         assertFalse(associator.shouldLoad("tabB", shared, null))
     }
+
+    @Test
+    fun `retyping the previous url after returning to search loads again`() {
+        val associator = PageTabAssociator()
+        val a = "https://a.example/"
+        associator.markLoadIssued("tabA", a)
+        associator.markPageFinished("tabA", a)
+        assertFalse(associator.shouldLoad("tabA", a, "about:blank"))
+        associator.resetSynced("tabA")
+        assertTrue(associator.shouldLoad("tabA", a, "about:blank"))
+        associator.markLoadIssued("tabA", a)
+        assertFalse(associator.shouldLoad("tabA", a, "about:blank"))
+    }
 }
