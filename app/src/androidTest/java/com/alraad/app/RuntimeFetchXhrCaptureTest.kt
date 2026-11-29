@@ -82,6 +82,16 @@ class RuntimeFetchXhrCaptureTest {
         )
     }
 
+    private fun runJs(js: String) {
+        val view = checkNotNull(activeWebView())
+        instrumentation.runOnMainSync { view.evaluateJavascript(js, null) }
+    }
+
+    private fun activeUrlOnMain(): String? {
+        val id = entry.tabManager().state.value.activeTabId ?: return null
+        return entry.tabManager().webViewPool(instrumentation.targetContext.applicationContext).get(id)?.url
+    }
+
     private fun awaitActiveUrl(
         expected: String,
         timeoutMs: Long = 30_000,
@@ -89,13 +99,13 @@ class RuntimeFetchXhrCaptureTest {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
             var current: String? = null
-            instrumentation.runOnMainSync { current = activeWebView()?.url }
+            instrumentation.runOnMainSync { current = activeUrlOnMain() }
             if (current == expected) return
             composeRule.waitForIdle()
             Thread.sleep(250)
         }
         var actual: String? = null
-        instrumentation.runOnMainSync { actual = activeWebView()?.url }
+        instrumentation.runOnMainSync { actual = activeUrlOnMain() }
         assertEquals("active WebView url (tabs=${entry.tabManager().state.value.tabs.map { it.url }})", expected, actual)
     }
 
@@ -179,7 +189,7 @@ class RuntimeFetchXhrCaptureTest {
         assertTrue("second tab must be a different active tab", entry.tabManager().state.value.activeTabId != tabId)
         instrumentation.runOnMainSync { entry.tabManager().switchTo(checkNotNull(tabId)) }
         awaitActiveUrl(url)
-        instrumentation.runOnMainSync { checkNotNull(activeWebView()).evaluateJavascript("window.fire('four')", null) }
+        runJs("window.fire('four')")
         val four = awaitJsBridge("/media/four.m3u8")
         assertEquals("after a tab switch away and back the observation must carry the original tab", tabId, four.third)
         assertEquals(url, four.second)
@@ -187,19 +197,15 @@ class RuntimeFetchXhrCaptureTest {
         // Same-page server switching: a cross-origin iframe loaded at page start and one swapped in later, with no
         // top-level navigation, then pushState and #hash changes on the top page. All must stay on the original tab.
         awaitJsBridge("/media/frame-one.m3u8").let { assertEquals("iframe capture must carry the tab", tabId, it.third) }
-        instrumentation.runOnMainSync { checkNotNull(activeWebView()).evaluateJavascript("window.switchServer('two')", null) }
+        runJs("window.switchServer('two')")
         val swapped = awaitJsBridge("/media/frame-two.m3u8")
         assertEquals("swapped iframe server must carry the tab", tabId, swapped.third)
         assertEquals("swapped iframe server must attach to the top page", url, swapped.second)
-        instrumentation.runOnMainSync {
-            checkNotNull(activeWebView()).evaluateJavascript("history.pushState(null,'','/spa-next');window.fire('spa')", null)
-        }
+        runJs("history.pushState(null,'','/spa-next');window.fire('spa')")
         val spa = awaitJsBridge("/media/spa.m3u8")
         assertEquals(tabId, spa.third)
         assertEquals("pushState must not detach the stream from its page", url, spa.second)
-        instrumentation.runOnMainSync {
-            checkNotNull(activeWebView()).evaluateJavascript("location.hash='#s2';window.fire('hash')", null)
-        }
+        runJs("location.hash='#s2';window.fire('hash')")
         val hash = awaitJsBridge("/media/hash.m3u8")
         assertEquals(tabId, hash.third)
         assertEquals("hash change must not detach the stream from its page", url, hash.second)
