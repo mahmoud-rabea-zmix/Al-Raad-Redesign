@@ -159,12 +159,31 @@ class RuntimeBrowserBackTest {
 
     /** Wait for the initial tab and its actual attached WebView, not merely the address field. */
     private fun awaitBrowserReady(timeoutMs: Long = 20_000) {
-        composeRule.waitUntil(timeoutMillis = timeoutMs) {
-            onMain {
-                val tabId = tabManager.state.value.activeTabId
-                val webView = tabId?.let(::pooledWebViewOnMain)
-                webView != null && webView.parent != null
+        try {
+            composeRule.waitUntil(timeoutMillis = timeoutMs) {
+                onMain {
+                    val tabId = tabManager.state.value.activeTabId
+                    val webView = tabId?.let(::pooledWebViewOnMain)
+                    webView != null && webView.parent != null
+                }
             }
+        } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+            capture("backtest-browser-ready-timeout-${System.currentTimeMillis()}.png")
+            val state = tabManager.state.value
+            val perTab =
+                onMain {
+                    state.tabs.joinToString { tab ->
+                        val view = pooledWebViewOnMain(tab.id)
+                        "${tab.id.take(4)}:url=${tab.url} view=${view != null} parent=${view?.parent != null} " +
+                            "webViewUrl=${view?.url}"
+                    }
+                }
+            throw AssertionError(
+                "Browser not ready: active=${state.activeTabId?.take(4)} tabs=[$perTab] ${uiDiagnostics()} " +
+                    "setTextNodes=${composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size} " +
+                    "logs=${webViewLogs()}",
+                timeout,
+            )
         }
         composeRule.onAllNodes(hasSetTextAction()).onFirst().assertIsDisplayed()
     }
