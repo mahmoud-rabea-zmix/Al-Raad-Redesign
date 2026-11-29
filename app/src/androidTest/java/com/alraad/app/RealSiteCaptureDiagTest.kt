@@ -113,6 +113,41 @@ class RealSiteCaptureDiagTest {
         throw AssertionError("requested navigation to $host not reached; last=${redact(last)}")
     }
 
+    /**
+     * Bounded, manual-style refreshes (3, each followed by a 15 s wait), only when the page itself shows MBC 2 evidence
+     * (not the home path and the text mentions MBC 2). Logs the observation count before and after each, with a screenshot.
+     */
+    private fun refreshOnChannelPage() {
+        val evidence =
+            evalString(
+                "JSON.stringify({path:location.pathname,mbc2:/mbc\\s?2/i.test(document.body?document.body.innerText:'')," +
+                    "videos:document.querySelectorAll('video').length})",
+            )
+        log("channel evidence: $evidence")
+        val onChannel =
+            runCatching {
+                // evaluateJavascript returns a JSON-encoded string; decode once, then parse the object.
+                val o = org.json.JSONObject(org.json.JSONTokener(evidence).nextValue() as String)
+                o.getBoolean("mbc2") && o.getString("path") != "/en"
+            }.getOrDefault(false)
+        if (!onChannel) {
+            log("refresh skipped: the MBC 2 channel page is not evidenced (see the stage screenshots)")
+            return
+        }
+        repeat(3) { i ->
+            val before = observed.size
+            val view = activeView()
+            if (view == null) {
+                log("refresh $i skipped: no view")
+                return
+            }
+            onMain { view.reload() }
+            settle(15)
+            log("refresh $i: observed $before -> ${observed.size} state=${pageState()}")
+            capture("scenario-realsite-$site-refresh$i.png")
+        }
+    }
+
     private class Stage(val regex: String, val optional: Boolean = false, val overlay: Boolean = false)
 
     private fun locateJs(
@@ -302,6 +337,7 @@ class RealSiteCaptureDiagTest {
                     log("OVERLAY RECHECK: a /${stage.regex}/ match remains after the tap; UNCERTAIN, judge from the stage screenshot only")
                 }
             }
+            if (name == "shahid") refreshOnChannelPage()
             if (stages.isNotEmpty()) {
                 log(
                     "play=" +
