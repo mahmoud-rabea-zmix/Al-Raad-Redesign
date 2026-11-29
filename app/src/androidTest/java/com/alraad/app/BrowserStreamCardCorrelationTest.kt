@@ -2,6 +2,7 @@ package com.alraad.app
 
 import android.net.Uri
 import android.webkit.WebView
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -28,7 +29,7 @@ class BrowserStreamCardCorrelationTest {
     }
 
     @Test
-    fun crossOriginIframeHlsAppearsAfterTopLevelPushState() {
+    fun crossOriginIframeCardReplacesPriorSourceAfterSameDocumentRouteChange() {
         composeRule.waitForIdle()
         val tabManager =
             EntryPointAccessors.fromApplication(
@@ -57,18 +58,20 @@ class BrowserStreamCardCorrelationTest {
         }
 
         val baseUrl = "https://top.fixture.invalid/watch"
-        val mediaUrl = "https://cdn.fixture.invalid/media/synthetic.m3u8"
-        val iframeHtml =
-            "<!doctype html><html><body><img src='$mediaUrl'></body></html>"
-        val iframeDataUrl = "data:text/html," + Uri.encode(iframeHtml)
+        val classicUrl = "https://cdn.fixture.invalid/channel-one/index.m3u8"
+        val dramaUrl = "https://cdn.fixture.invalid/channel-two/index.m3u8"
+        val classicFrame = "data:text/html," + Uri.encode(
+            "<!doctype html><html><body><img src='$classicUrl'></body></html>",
+        )
+        val dramaFrame = "data:text/html," + Uri.encode(
+            "<!doctype html><html><body><img src='$dramaUrl'></body></html>",
+        )
         val topLevelHtml =
-            "<!doctype html><html><body><script>" +
-                "history.pushState({fixture:true}, '', '/watch/after-push-state');" +
-                "setTimeout(function(){" +
-                "const frame=document.createElement('iframe');" +
-                "frame.src='$iframeDataUrl';document.body.appendChild(frame);" +
-                "},150);" +
-                "</script></body></html>"
+            "<!doctype html><html><body>" +
+                "<button id='switch' onclick=\"history.pushState({channel:'drama'}, '', '/watch/drama');" +
+                "document.getElementById('channel').src='$dramaFrame';\">Drama</button>" +
+                "<iframe id='channel' src='$classicFrame'></iframe>" +
+                "</body></html>"
 
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             webView.loadDataWithBaseURL(baseUrl, topLevelHtml, "text/html", "UTF-8", null)
@@ -77,7 +80,17 @@ class BrowserStreamCardCorrelationTest {
         composeRule.waitUntil(timeoutMillis = 30_000) {
             runCatching {
                 composeRule.onNodeWithText("روابط البث المكتشفة:", substring = true).assertIsDisplayed()
-                composeRule.onNodeWithText(mediaUrl, substring = true).assertIsDisplayed()
+                composeRule.onNodeWithText(classicUrl, substring = true).assertIsDisplayed()
+            }.isSuccess
+        }
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            webView.evaluateJavascript("document.getElementById('switch').click();", null)
+        }
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            runCatching {
+                composeRule.onNodeWithText(dramaUrl, substring = true).assertIsDisplayed()
+                composeRule.onNodeWithText(classicUrl, substring = true).assertDoesNotExist()
             }.isSuccess
         }
     }
