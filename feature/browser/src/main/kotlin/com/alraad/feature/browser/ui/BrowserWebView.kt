@@ -89,6 +89,13 @@ fun BrowserWebView(
                                     }
                                 }
                             },
+                            onUrlVisited = { _, url ->
+                                // pushState/#hash change the page URL with no page-start: keep its requests on this tab.
+                                if (url.startsWith("http")) {
+                                    pageTabAssociator.restoreCurrentPage(activeTab.id, url)
+                                    handlers.actions.onPageStarted(activeTab.id, url, false)
+                                }
+                            },
                             onPageFinished = { webView ->
                                 webView.url?.let { url ->
                                     if (url == "about:blank") {

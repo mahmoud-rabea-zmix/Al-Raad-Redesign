@@ -67,11 +67,12 @@ class RuntimeFetchXhrCaptureTest {
 
     private fun awaitJsBridge(
         path: String,
+        source: StreamSource = StreamSource.JS_BRIDGE,
         timeoutMs: Long = 20_000,
     ): Triple<StreamUrl, String?, String?> {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
-            observed.firstOrNull { it.first.source == StreamSource.JS_BRIDGE && it.first.url.endsWith(path) }?.let { return it }
+            observed.firstOrNull { it.first.source == source && it.first.url.endsWith(path) }?.let { return it }
             composeRule.waitForIdle()
             Thread.sleep(250)
         }
@@ -109,26 +110,28 @@ class RuntimeFetchXhrCaptureTest {
         assertEquals("active WebView url (tabs=${entry.tabManager().state.value.tabs.map { it.url }})", expected, actual)
     }
 
+    /** Serves [html] for pages and an HLS stub for /media/ requests. */
+    private fun htmlServer(html: String) =
+        MockWebServer().apply {
+            dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest) =
+                        if (request.path.orEmpty().startsWith("/media/")) {
+                            MockResponse().setHeader("Content-Type", "application/vnd.apple.mpegurl").setBody("#EXTM3U")
+                        } else {
+                            MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(html)
+                        }
+                }
+            start()
+        }
+
     @Test(timeout = 240_000)
     fun pageFetchAndXhrReachSnifferAndSurviveSectionSwitch() {
-        // A second server is a second origin: the player iframe is cross-origin, like a multi-server watch site.
         val fs =
-            MockWebServer().apply {
-                dispatcher =
-                    object : Dispatcher() {
-                        override fun dispatch(request: RecordedRequest) =
-                            when {
-                                request.path.orEmpty().startsWith("/media/") ->
-                                    MockResponse().setHeader("Content-Type", "application/vnd.apple.mpegurl").setBody("#EXTM3U")
-                                else ->
-                                    MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(
-                                        "<html><body>frame<script>fetch('/media/frame-'+location.pathname.substring(1)+'.m3u8'," +
-                                            "{headers:{Accept:'*/*'}});</script></body></html>",
-                                    )
-                            }
-                    }
-                start()
-            }
+            htmlServer(
+                "<html><body>frame<script>fetch('/media/frame-'+location.pathname.substring(1)+'.m3u8'," +
+                    "{headers:{Accept:'*/*'}});</script></body></html>",
+            )
         frameServer = fs
         val frameBase = fs.url("/").toString().trimEnd('/')
         val page =
@@ -139,19 +142,7 @@ class RuntimeFetchXhrCaptureTest {
                 "window.fire('one');" +
                 "var x=new XMLHttpRequest();x.open('GET','/media/two.m3u8');x.setRequestHeader('Range','bytes=0-1');x.send();" +
                 "</script></body></html>"
-        val s =
-            MockWebServer().apply {
-                dispatcher =
-                    object : Dispatcher() {
-                        override fun dispatch(request: RecordedRequest) =
-                            if (request.path.orEmpty().startsWith("/media/")) {
-                                MockResponse().setHeader("Content-Type", "application/vnd.apple.mpegurl").setBody("#EXTM3U")
-                            } else {
-                                MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page)
-                            }
-                    }
-                start()
-            }
+        val s = htmlServer(page)
         server = s
         entry.streamSniffer().registerObservationListener(listener)
         composeRule.waitForIdle()
@@ -202,10 +193,13 @@ class RuntimeFetchXhrCaptureTest {
         runJs("history.pushState(null,'','/spa-next');window.fire('spa')")
         val spa = awaitJsBridge("/media/spa.m3u8")
         assertEquals(tabId, spa.third)
+        val spaNet = awaitJsBridge("/media/spa.m3u8", StreamSource.NETWORK)
+        assertEquals("network path after pushState must keep the tab", tabId, spaNet.third)
         assertEquals("pushState must not detach the stream from its page", url, spa.second)
         runJs("location.hash='#s2';window.fire('hash')")
         val hash = awaitJsBridge("/media/hash.m3u8")
         assertEquals(tabId, hash.third)
+        assertEquals("network path after #hash must keep the tab", tabId, awaitJsBridge("/media/hash.m3u8", StreamSource.NETWORK).third)
         assertEquals("hash change must not detach the stream from its page", url, hash.second)
 
         // Credential scrubbing: the synthetic Authorization value must not appear in diagnostics.

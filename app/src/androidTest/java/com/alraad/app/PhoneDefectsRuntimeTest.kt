@@ -14,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -42,7 +41,6 @@ class PhoneDefectsRuntimeTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodes(hasTestTag("tab_item")).fetchSemanticsNodes().size >= 2
         }
-        assertTrue(composeRule.onAllNodes(hasTestTag("tab_item")).fetchSemanticsNodes().size >= 2)
         capture("scenario-p4-two-tabs.png")
     }
 

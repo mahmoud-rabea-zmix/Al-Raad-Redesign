@@ -55,6 +55,7 @@ class WebViewIntegrationHelper
             onRequestObserved: (url: String, headers: Map<String, String>, pageUrl: String?) -> Unit = { _, _, _ -> },
             onPageStart: (WebView, String) -> Unit = { _, _ -> },
             onNavigationRequested: (WebView, String) -> Unit = { _, _ -> },
+            onUrlVisited: (WebView, String) -> Unit = { _, _ -> },
         ): WebViewClient =
             object : WebViewClient() {
                 // Cached from UI-thread navigation callbacks: shouldInterceptRequest runs
@@ -78,6 +79,7 @@ class WebViewIntegrationHelper
                     isReload: Boolean,
                 ) {
                     currentPageUrl = url
+                    onUrlVisited(view, url)
                     super.doUpdateVisitedHistory(view, url, isReload)
                 }
 

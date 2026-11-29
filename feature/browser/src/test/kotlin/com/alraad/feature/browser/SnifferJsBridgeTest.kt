@@ -99,8 +99,8 @@ class SnifferJsBridgeTest {
         val bridge = SnifferJsBridge(sniffer)
         val page = "https://watch.example/ep1"
         bridge.bindPage(page, "tab-1")
-        val frame = payload("", "https://player.example/embed/2", "https://cdn.example/server2.m3u8")
-        bridge.onRequestObserved(JSONObject(frame).put("subFrame", true).toString())
+        val frame = JSONObject(payload("", "https://player.example/embed/2", "https://cdn.example/server2.m3u8"))
+        bridge.onRequestObserved(frame.put("subFrame", true).toString())
         bridge.onRequestObserved(payload("", "https://watch.example/ep1#server3", "https://cdn.example/server3.m3u8"))
         bridge.onRequestObserved(payload("", "https://other.example/", "https://cdn.example/stale.m3u8"))
         assertEquals(

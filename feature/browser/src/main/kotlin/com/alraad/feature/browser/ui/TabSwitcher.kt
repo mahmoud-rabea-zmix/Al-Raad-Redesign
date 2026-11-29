@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import com.alraad.feature.browser.tabs.TabState
 
-private const val TAB_LABEL_MAX = 28
+private const val LABEL_MAX = 28
 
 /** Always-visible tab button showing the open-tab count; opens a menu to switch, add or close tabs. */
 @Composable
@@ -37,7 +37,7 @@ fun TabSwitcher(
             state.tabs.forEach { tab ->
                 val label = tab.title.ifBlank { tab.url }.ifBlank { if (rtl) "تبويب جديد" else "New tab" }
                 DropdownMenuItem(
-                    text = { Text((if (tab.id == state.activeTabId) "● " else "") + label.take(TAB_LABEL_MAX)) },
+                    text = { Text((if (tab.id == state.activeTabId) "● " else "") + label.take(LABEL_MAX)) },
                     onClick = {
                         open = false
                         onSwitch(tab.id)
