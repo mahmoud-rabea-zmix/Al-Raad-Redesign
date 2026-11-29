@@ -79,7 +79,7 @@ class RuntimeFetchXhrCaptureTest {
         throw AssertionError(
             "No JS_BRIDGE observation for $path. docStartSupported=" +
                 "${WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)} observed=" +
-                observed.map { it.first.source to it.first.url } + " serverRequests=${server?.requestCount}",
+                observed.map { it.first.source to it.first.url } + " served=${synchronized(servedPaths) { servedPaths.toList() }}",
         )
     }
 
@@ -110,17 +110,21 @@ class RuntimeFetchXhrCaptureTest {
         assertEquals("active WebView url (tabs=${entry.tabManager().state.value.tabs.map { it.url }})", expected, actual)
     }
 
+    private val servedPaths = java.util.Collections.synchronizedList(mutableListOf<String>())
+
     /** Serves [html] for pages and an HLS stub for /media/ requests. */
     private fun htmlServer(html: String) =
         MockWebServer().apply {
             dispatcher =
                 object : Dispatcher() {
-                    override fun dispatch(request: RecordedRequest) =
-                        if (request.path.orEmpty().startsWith("/media/")) {
+                    override fun dispatch(request: RecordedRequest): MockResponse {
+                        servedPaths.add("${request.requestUrl?.port}${request.path}")
+                        return if (request.path.orEmpty().startsWith("/media/")) {
                             MockResponse().setHeader("Content-Type", "application/vnd.apple.mpegurl").setBody("#EXTM3U")
                         } else {
                             MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(html)
                         }
+                    }
                 }
             start()
         }
