@@ -1,5 +1,6 @@
 package com.alraad.feature.library.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -96,12 +97,17 @@ private fun EntryList(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    TextButton(onClick = { onOpen(url) }) {
-                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                Column(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .clickable { onOpen(url) }
+                            .testTag("${listTag}_entry_body_$id"),
+                ) {
+                    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         url,
+                        modifier = Modifier.clickable { onOpen(url) }.testTag("${listTag}_entry_url_${url.hashCode()}"),
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -111,7 +117,12 @@ private fun EntryList(
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
-                IconButton(onClick = { onDelete(id) }) { Icon(Icons.Default.Delete, contentDescription = "Delete") }
+                IconButton(
+                    onClick = { onDelete(id) },
+                    modifier = Modifier.testTag("${listTag}_delete_${url.hashCode()}"),
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete")
+                }
             }
         }
     }
