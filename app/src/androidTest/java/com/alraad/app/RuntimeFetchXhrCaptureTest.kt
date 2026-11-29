@@ -16,6 +16,7 @@ import com.alraad.feature.browser.sniffer.StreamObservationListener
 import com.alraad.feature.browser.tabs.TabManagerTestEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.flow.first
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -46,8 +47,24 @@ class RuntimeFetchXhrCaptureTest {
     private var server: MockWebServer? = null
     private var frameServer: MockWebServer? = null
 
+    private var originalSettings: com.alraad.core.common.contracts.AppSettings? = null
+
+    /**
+     * Isolates capture from the ad-block rule engine for this test only: run 46265904800 recorded ADBLOCK "Blocked" entries
+     * for this fixture's own localhost URLs (including the swapped iframe), so with ad-block on the swap never reaches the server.
+     */
+    private fun disableAdBlockForThisTest() {
+        kotlinx.coroutines.runBlocking {
+            val current = entry.settings().observeSettings().first()
+            originalSettings = current
+            entry.settings().update(current.copy(adBlockEnabled = false))
+        }
+        Thread.sleep(2_500)
+    }
+
     @After
     fun cleanup() {
+        originalSettings?.let { saved -> kotlinx.coroutines.runBlocking { entry.settings().update(saved) } }
         entry.streamSniffer().unregisterObservationListener(listener)
         instrumentation.runOnMainSync { entry.tabManager().reset() }
         server?.shutdown()
@@ -148,6 +165,7 @@ class RuntimeFetchXhrCaptureTest {
                 "</script></body></html>"
         val s = htmlServer(page)
         server = s
+        disableAdBlockForThisTest()
         entry.streamSniffer().registerObservationListener(listener)
         composeRule.waitForIdle()
         val url = s.url("/fixture-${System.currentTimeMillis()}").toString()

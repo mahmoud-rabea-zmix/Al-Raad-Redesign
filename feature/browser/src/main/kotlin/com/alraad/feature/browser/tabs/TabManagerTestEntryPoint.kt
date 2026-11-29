@@ -19,4 +19,6 @@ interface TabManagerTestEntryPoint {
     fun streamSniffer(): com.alraad.feature.browser.sniffer.StreamSniffer
 
     fun diagnosticsLogger(): com.alraad.core.common.contracts.DiagnosticsLogger
+
+    fun settings(): com.alraad.core.common.contracts.SettingsRepository
 }
