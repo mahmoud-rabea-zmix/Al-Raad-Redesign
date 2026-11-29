@@ -29,7 +29,7 @@ class BrowserStreamCardCorrelationTest {
     }
 
     @Test
-    fun crossOriginIframeCardReplacesOldChannelAfterSameDocumentRouteChange() {
+    fun crossOriginIframeCardReplacesPriorSourceAfterSameDocumentRouteChange() {
         composeRule.waitForIdle()
         val tabManager =
             EntryPointAccessors.fromApplication(
@@ -58,8 +58,8 @@ class BrowserStreamCardCorrelationTest {
         }
 
         val baseUrl = "https://top.fixture.invalid/watch"
-        val classicUrl = "https://cdn.fixture.invalid/rotana-classic/index.m3u8"
-        val dramaUrl = "https://cdn.fixture.invalid/rotana-drama/index.m3u8"
+        val classicUrl = "https://cdn.fixture.invalid/channel-one/index.m3u8"
+        val dramaUrl = "https://cdn.fixture.invalid/channel-two/index.m3u8"
         val classicFrame = "data:text/html," + Uri.encode(
             "<!doctype html><html><body><img src='$classicUrl'></body></html>",
         )
