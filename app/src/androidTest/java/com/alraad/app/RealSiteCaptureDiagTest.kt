@@ -61,95 +61,79 @@ class RealSiteCaptureDiagTest {
         return result.get()
     }
 
-    @Test(timeout = 600_000)
+    private fun clickJs(regex: String): String =
+        "(function(){var re=new RegExp('$regex','i');var all=[].slice.call(document.querySelectorAll('a,button,[role=button],img,div,span,li'));" +
+            "var m=all.filter(function(e){var t=((e.innerText||'')+' '+(e.getAttribute('alt')||'')+' '+(e.getAttribute('aria-label')||'')+' '+" +
+            "(e.getAttribute('title')||'')).trim();return t.length>0&&t.length<60&&re.test(t)&&!/login|signin|register|subscribe|download/i.test(t);});" +
+            "var e=m[0];if(!e)return 'nomatch';e.scrollIntoView({block:'center'});var c=e.closest('a,button,[role=button]')||e;c.click();" +
+            "return 'clicked:'+c.tagName+':'+((e.innerText||e.getAttribute('alt')||'').trim().slice(0,30));})()"
+
+    private fun settle(seconds: Int) {
+        repeat(seconds / 2) {
+            composeRule.waitForIdle()
+            Thread.sleep(2_000)
+        }
+    }
+
+    private fun pageState(): String =
+        evalString(
+            "JSON.stringify({href:location.origin+location.pathname,title:document.title.slice(0,60)," +
+                "videos:document.querySelectorAll('video').length,iframes:document.querySelectorAll('iframe').length," +
+                "login:!!document.querySelector('input[type=password]')})",
+        )
+
+    @Test(timeout = 900_000)
     fun diagnoseThreeSites() {
         val listener = StreamObservationListener { stream, pageUrl, tabId -> observed += Triple(stream, pageUrl, tabId) }
         entry.streamSniffer().registerObservationListener(listener)
+        // Stages are ordinary taps on visible site UI, chosen from the user's named targets. Nothing is typed and no login is attempted.
         val sites =
-            listOf("shahid" to "https://shahid.mbc.net/en", "rotana" to "https://rotana.net/ar", "egybest" to "https://www.egybest.co.in/")
+            listOf(
+                Triple("rotana", "https://rotana.net/ar", listOf("سينما|cinema", "كلاسيك|classic")),
+                Triple("shahid", "https://shahid.mbc.net/en", listOf("^ok$|accept", "live|بث", "mbc ?2")),
+                Triple("egybest", "https://www.egybest.co.in/", emptyList()),
+            )
         try {
-            for ((name, url) in sites) {
+            for ((name, url, stages) in sites) {
                 observed.clear()
                 report.appendLine("=== $name $url")
                 composeRule.waitUntil(20_000) { composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
                 composeRule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement(url)
                 composeRule.onAllNodes(hasSetTextAction()).onFirst().performImeAction()
-                repeat(20) {
-                    composeRule.waitForIdle()
-                    Thread.sleep(2_000)
-                }
+                settle(if (name == "egybest") 60 else 30)
+                report.appendLine("load: ${pageState()} loadObserved=${observed.size}")
                 capture("scenario-realsite-$name-loaded.png")
+                for ((i, regex) in stages.withIndex()) {
+                    report.appendLine("stage$i /$regex/ -> ${evalString(clickJs(regex))}")
+                    settle(15)
+                    report.appendLine("  state: ${pageState()} observed=${observed.size}")
+                    capture("scenario-realsite-$name-stage$i.png")
+                }
+                if (stages.isNotEmpty()) {
+                    report.appendLine(
+                        "play=" +
+                            evalString(
+                                "(function(){var v=document.querySelector('video');if(!v)return 'novideo';v.muted=true;v.play();" +
+                                    "return 'tried rs='+v.readyState})()",
+                            ),
+                    )
+                    settle(20)
+                    report.appendLine(
+                        "video=" +
+                            evalString(
+                                "(function(){var v=document.querySelector('video');return v?JSON.stringify({rs:v.readyState,paused:v.paused," +
+                                    "t:v.currentTime,err:v.error?v.error.code:null,src:(v.currentSrc||'').split('?')[0].slice(0,120)}):'novideo'})()",
+                            ),
+                    )
+                    capture("scenario-realsite-$name-after.png")
+                }
                 val tabs = entry.tabManager().state.value
                 report.appendLine("tabs=${tabs.tabs.size} active=${redact(tabs.tabs.firstOrNull { it.id == tabs.activeTabId }?.url)}")
-                report.appendLine(
-                    "page=" +
-                        evalString(
-                            "JSON.stringify({href:location.origin+location.pathname,title:document.title.slice(0,60)," +
-                                "videos:document.querySelectorAll('video').length,iframes:document.querySelectorAll('iframe').length," +
-                                "v0:(function(){var v=document.querySelector('video');return v?{rs:v.readyState,paused:v.paused," +
-                                "err:v.error?v.error.code:null,src:(v.currentSrc||'').split('?')[0].slice(0,120)}:null})()})",
-                        ),
-                )
-                report.appendLine("loadObserved=${observed.size}")
-                // Ordinary user steps only: dismiss the cookie banner, open one same-origin watch/live link, press play muted.
-                report.appendLine(
-                    "consent=" +
-                        evalString(
-                            "(function(){var b=[].slice.call(document.querySelectorAll('button,a,[role=button]')).filter(function(e){" +
-                                "var t=(e.innerText||'').trim().toLowerCase();return t==='ok'||t==='accept'||t==='accept all'||t==='موافق'||t==='قبول';})[0];" +
-                                "if(b){b.click();return 'clicked';}return 'none';})()",
-                        ),
-                )
-                Thread.sleep(3_000)
-                report.appendLine(
-                    "links=" +
-                        evalString(
-                            "JSON.stringify([].slice.call(document.querySelectorAll('a[href]')).filter(function(a){" +
-                                "return a.origin===location.origin&&/live|channel|watch|play|video|episode|بث|مباشر|شاهد/i.test(a.pathname+' '+(a.innerText||''));})" +
-                                ".slice(0,8).map(function(a){return a.pathname.slice(0,80)+' | '+(a.innerText||'').trim().slice(0,30);}))",
-                        ),
-                )
-                val target =
-                    evalString(
-                        "(function(){var a=[].slice.call(document.querySelectorAll('a[href]')).filter(function(a){" +
-                            "return a.origin===location.origin&&!/login|signin|sign-in|register|subscribe|account|download/i.test(a.pathname)" +
-                            "&&/live|channel|watch|play|video|episode|بث|مباشر|شاهد/i.test(a.pathname+' '+(a.innerText||''));})[0];" +
-                            "if(!a)return '';var h=a.href;window.__diagTarget=h;a.click();return a.pathname;})()",
-                    )
-                report.appendLine("clicked=$target")
-                observed.clear()
-                repeat(15) {
-                    composeRule.waitForIdle()
-                    Thread.sleep(2_000)
-                }
-                report.appendLine(
-                    "afterClick=" +
-                        evalString(
-                            "JSON.stringify({href:location.origin+location.pathname,title:document.title.slice(0,60)," +
-                                "videos:document.querySelectorAll('video').length,iframes:document.querySelectorAll('iframe').length," +
-                                "login:!!document.querySelector('input[type=password]')})",
-                        ),
-                )
-                report.appendLine(
-                    "play=" +
-                        evalString(
-                            "(function(){var v=document.querySelector('video');if(!v)return 'novideo';v.muted=true;" +
-                                "var p=v.play();return 'tried rs='+v.readyState+' paused='+v.paused+' err='+(v.error?v.error.code:null)})()",
-                        ),
-                )
-                Thread.sleep(10_000)
-                report.appendLine(
-                    "video=" +
-                        evalString(
-                            "(function(){var v=document.querySelector('video');return v?JSON.stringify({rs:v.readyState,paused:v.paused," +
-                                "t:v.currentTime,err:v.error?v.error.code:null,src:(v.currentSrc||'').split('?')[0].slice(0,120)}):'novideo'})()",
-                        ),
-                )
-                capture("scenario-realsite-$name-after.png")
                 report.appendLine("observed=${observed.size}")
-                for ((s, page, tab) in observed.toList().distinctBy { redact(it.first.url) }.take(40)) {
+                for ((st, page, tab) in observed.toList().distinctBy { redact(it.first.url) }.take(40)) {
                     report.appendLine(
-                        "  ${s.source} ${redact(s.url)} headers=${s.headers.keys.sorted()} page=${redact(page)} tab=${tab != null}",
+                        "  ${st.source} ${st.format} drm=${st.drmLicenseUrl != null} ${redact(st.url)} " +
+                            "headers=${st.headers.keys.sorted()} page=${redact(page)} tab=${tab != null}",
                     )
                 }
             }
