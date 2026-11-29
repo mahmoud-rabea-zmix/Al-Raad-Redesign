@@ -96,9 +96,9 @@ class SnifferJsBridge(
         }
 
     /**
-     * Top frame: same page or same origin (pushState/#hash). Sub frame: its top document origin must be the bound
-     * page's origin, so an iframe of the previous page cannot report into the new one. A sub frame that cannot name
-     * its top origin is trusted live but never replayed from the early buffer.
+     * Live reports come from the bound document and its frames, so pushState/#hash and iframes stay on the tab. A
+     * buffered report cannot be told from a late report of the page being left, so only an exact top-frame page match
+     * is replayed. Early sub frame reports are dropped; the network path still attributes those requests.
      */
     private fun belongsToBoundPage(
         json: JSONObject,
@@ -106,9 +106,12 @@ class SnifferJsBridge(
         replay: Boolean,
     ): Boolean {
         val reported = json.optString("pageUrl")
-        if (!json.optBoolean("subFrame")) return reported == boundPage || origin(reported) == origin(boundPage)
-        val top = json.optString("topOrigin")
-        return if (top.isEmpty()) !replay else top == origin(boundPage)
+        val subFrame = json.optBoolean("subFrame")
+        return when {
+            replay -> !subFrame && reported == boundPage
+            subFrame -> true
+            else -> reported == boundPage || origin(reported) == origin(boundPage)
+        }
     }
 
     private fun origin(value: String): String? =

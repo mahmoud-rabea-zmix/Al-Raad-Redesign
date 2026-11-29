@@ -100,7 +100,7 @@ class SnifferJsBridgeTest {
         val page = "https://watch.example/ep1"
         bridge.bindPage(page, "tab-1")
         val frame = payload("", "https://player.example/embed/2", "https://cdn.example/server2.m3u8")
-        bridge.onRequestObserved(JSONObject(frame).put("subFrame", true).put("topOrigin", "https://watch.example").toString())
+        bridge.onRequestObserved(JSONObject(frame).put("subFrame", true).toString())
         bridge.onRequestObserved(payload("", "https://watch.example/ep1#server3", "https://cdn.example/server3.m3u8"))
         bridge.onRequestObserved(payload("", "https://other.example/", "https://cdn.example/stale.m3u8"))
         assertEquals(
@@ -112,25 +112,25 @@ class SnifferJsBridgeTest {
         )
     }
 
-    @Test fun `early sub frame reports replay only for the new top origin`() {
+    @Test fun `early reports replay only for an exact top frame page and never from sub frames`() {
         val sniffer = StreamSniffer(logger)
         val seen = mutableListOf<String>()
         sniffer.registerObservationListener(StreamObservationListener { s, _, _ -> seen += s.url })
         val bridge = SnifferJsBridge(sniffer)
 
-        fun frame(
-            top: String?,
+        fun report(
+            page: String,
             url: String,
-        ) = JSONObject(payload("", "https://player.example/embed", url)).put("subFrame", true)
-            .apply { top?.let { put("topOrigin", it) } }.toString()
-        bridge.onRequestObserved(frame("https://old.example", "https://cdn.example/old-frame.m3u8"))
-        bridge.onRequestObserved(frame(null, "https://cdn.example/unknown-top.m3u8"))
-        bridge.onRequestObserved(frame("https://new.example", "https://cdn.example/new-frame.m3u8"))
-        bridge.bindPage("https://new.example/ep2", "tab")
-        assertEquals(listOf("https://cdn.example/new-frame.m3u8"), seen)
-        bridge.onRequestObserved(frame("https://old.example", "https://cdn.example/late-old.m3u8"))
-        bridge.onRequestObserved(frame(null, "https://cdn.example/live-unknown.m3u8"))
-        assertEquals(listOf("https://cdn.example/new-frame.m3u8", "https://cdn.example/live-unknown.m3u8"), seen)
+            subFrame: Boolean = false,
+        ) = JSONObject(payload("", page, url)).put("subFrame", subFrame).toString()
+        // Same-origin old page (episode 1) and its player iframe report while the next page is still being bound.
+        bridge.onRequestObserved(report("https://watch.example/ep1", "https://cdn.example/old-top.m3u8"))
+        bridge.onRequestObserved(report("https://player.example/embed", "https://cdn.example/old-frame.m3u8", true))
+        bridge.onRequestObserved(report("https://watch.example/ep2", "https://cdn.example/new-top.m3u8"))
+        bridge.bindPage("https://watch.example/ep2", "tab")
+        assertEquals(listOf("https://cdn.example/new-top.m3u8"), seen)
+        bridge.onRequestObserved(report("https://player.example/embed2", "https://cdn.example/live-frame.m3u8", true))
+        assertEquals(listOf("https://cdn.example/new-top.m3u8", "https://cdn.example/live-frame.m3u8"), seen)
     }
 
     @Test fun `static document-start script carries no token`() {

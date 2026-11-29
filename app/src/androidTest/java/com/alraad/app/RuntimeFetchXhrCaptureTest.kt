@@ -194,9 +194,7 @@ class RuntimeFetchXhrCaptureTest {
         assertEquals("after a tab switch away and back the observation must carry the original tab", tabId, four.third)
         assertEquals(url, four.second)
 
-        // Same-page server switching: a cross-origin iframe loaded at page start and one swapped in later, with no
-        // top-level navigation, then pushState and #hash changes on the top page. All must stay on the original tab.
-        awaitJsBridge("/media/frame-one.m3u8").let { assertEquals("iframe capture must carry the tab", tabId, it.third) }
+        // Same-page server switching: cross-origin iframe swap, then pushState and #hash, all on the original tab.
         runJs("window.switchServer('two')")
         val swapped = awaitJsBridge("/media/frame-two.m3u8")
         assertEquals("swapped iframe server must carry the tab", tabId, swapped.third)
