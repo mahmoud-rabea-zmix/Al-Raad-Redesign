@@ -190,7 +190,13 @@ class RuntimeFetchXhrCaptureTest {
         assertEquals(url, four.second)
 
         // Same-page server switching: cross-origin iframe swap, then pushState and #hash, all on the original tab.
-        runJs("window.switchServer('two')")
+        val swapJs =
+            "(function(){var f=document.getElementById('f');if(!f)return 'noframe';f.src='$frameBase/two';" +
+                "return 'set:'+f.src+' top='+location.href;})()"
+        val swapView = checkNotNull(activeWebView())
+        instrumentation.runOnMainSync {
+            swapView.evaluateJavascript(swapJs) { servedPaths.add("swap-js=$it") }
+        }
         val swapped = awaitJsBridge("/media/frame-two.m3u8")
         assertEquals("swapped iframe server must carry the tab", tabId, swapped.third)
         assertEquals("swapped iframe server must attach to the top page", url, swapped.second)
