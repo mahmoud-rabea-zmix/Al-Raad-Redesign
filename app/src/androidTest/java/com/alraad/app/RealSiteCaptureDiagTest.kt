@@ -95,10 +95,11 @@ class RealSiteCaptureDiagTest {
         var last = "none"
         while (System.currentTimeMillis() < end) {
             val view = activeView()
-            last = if (view == null) "no-view" else onMain { view.url } ?: "main-unresponsive"
+            // onMain returns null only when the main thread did not answer; "" means answered with no url yet.
+            last = if (view == null) "no-view" else onMain { view.url ?: "" }?.ifEmpty { "no-url-yet" } ?: "main-unresponsive"
             val h = runCatching { android.net.Uri.parse(last).host }.getOrNull().orEmpty()
             if (h == host || h.endsWith(".$host")) return
-            Thread.sleep(250)
+            pump(250)
         }
         log("NOT NAVIGATED to $host within ${timeoutMs}ms; last=${redact(last)}")
         capture("scenario-realsite-$site-notnavigated.png")
@@ -151,7 +152,7 @@ class RealSiteCaptureDiagTest {
             ).hideSoftInputFromWindow(view.windowToken, 0)
         }
         locate(regex, scroll = true) ?: return null
-        Thread.sleep(400)
+        pump(400)
         val o = locate(regex, scroll = false) ?: return null
         val tag = o.getString("t")
         if (o.getBoolean("covered")) {
@@ -189,9 +190,21 @@ class RealSiteCaptureDiagTest {
             "var e=m[0];if(!e)return 'nomatch';e.scrollIntoView({block:'center'});var c=e.closest('a,button,[role=button]')||e;c.click();" +
             "return 'clicked:'+c.tagName+':'+((e.innerText||e.getAttribute('alt')||'').trim().slice(0,30));})()"
 
-    private fun settle(seconds: Int) {
-        repeat(seconds / 2) { Thread.sleep(2_000) }
+    /**
+     * Waits [ms] while advancing the Compose test clock in small steps. The test clock only moves when the test thread
+     * drives it, so a bare sleep leaves recomposition (and so the address submit and the WebView load it triggers)
+     * frozen. advanceTimeBy dispatches frames; it does not wait for the composition to become idle, so a looping
+     * animation cannot hold it.
+     */
+    private fun pump(ms: Long) {
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end) {
+            composeRule.mainClock.advanceTimeBy(100)
+            Thread.sleep(100)
+        }
     }
+
+    private fun settle(seconds: Int) = pump(seconds * 1_000L)
 
     private fun pageState(): String =
         evalString(
@@ -211,6 +224,10 @@ class RealSiteCaptureDiagTest {
             listOf(Stage("^ok$|accept", optional = true, overlay = true), Stage("live|بث"), Stage("mbc ?2")),
             25,
         )
+
+    /** Navigation smoke only: loads Shahid, no stages, to prove the address submit navigates under the pumped clock. */
+    @Test(timeout = 240_000)
+    fun smoke() = runSite("smoke", "https://shahid.mbc.net/en", emptyList(), 20)
 
     @Test(timeout = 300_000)
     fun egybest() = runSite("egybest", "https://www.egybest.co.in/", emptyList(), 60)
