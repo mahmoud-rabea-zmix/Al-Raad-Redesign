@@ -201,12 +201,17 @@ class BrowserViewModel
             synchronized(subtitleAssociationLock) {
                 if (tabManager.state.value.tabs.none { it.id == tabId }) return@synchronized
                 if (currentDocumentIdsByTab.value[tabId] != documentId) return@synchronized
-                val updatedUrls =
-                    (currentPageUrlsByTab.value[tabId].orEmpty() + url)
-                        .toList()
-                        .takeLast(MAX_PAGE_URLS_PER_TAB)
-                        .toSet()
-                currentPageUrlsByTab.update { current -> current + (tabId to updatedUrls) }
+                val currentUrls = currentPageUrlsByTab.value[tabId].orEmpty()
+                if (url in currentUrls && currentUrls.size == 1) return@synchronized
+
+                // A same-document route change (including a channel hash/pushState change)
+                // is a new capture context even though WebView keeps the same document token.
+                // Retire the previous route so old stream/subtitle callbacks cannot repopulate
+                // the new route's card.
+                currentPageUrlsByTab.update { current -> current + (tabId to setOf(url)) }
+                streamsByTab.update { current -> current + (tabId to emptyList()) }
+                subtitlesByTab.update { current -> current + (tabId to emptyList()) }
+                pendingSubtitlesByTab.update { current -> current - tabId }
             }
         }
 
