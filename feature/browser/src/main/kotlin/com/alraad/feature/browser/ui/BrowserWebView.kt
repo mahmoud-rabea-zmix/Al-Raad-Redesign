@@ -18,6 +18,21 @@ import com.alraad.feature.browser.web.SafeWebViewConfig
 
 private const val SNIFFER_BRIDGE_NAME = "AlRaadSniffer"
 
+/** One document-start registration per pooled WebView; a pooled page is re-obtained on every tab or section switch. */
+private val documentStartHooks = java.util.WeakHashMap<android.webkit.WebView, Boolean>()
+
+/** True when the token-free hook runs before page scripts. False when unsupported or registration failed (fallback). */
+private fun installDocumentStartHook(webView: android.webkit.WebView): Boolean {
+    if (documentStartHooks[webView] == true) return true
+    val installed =
+        WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
+            runCatching {
+                WebViewCompat.addDocumentStartJavaScript(webView, FetchXhrCaptureScript.buildStatic(), setOf("*"))
+            }.isSuccess
+    if (installed) documentStartHooks[webView] = true
+    return installed
+}
+
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun BrowserWebView(
@@ -43,12 +58,15 @@ fun BrowserWebView(
                     SafeWebViewConfig.apply(this, environment.settings)
                     if (javaScriptEnabled.value) {
                         runCatching { addJavascriptInterface(jsBridge, SNIFFER_BRIDGE_NAME) }
-                        // Runs before page scripts on every navigation; otherwise the hook is injected after page start.
-                        docStartInstalled =
-                            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
-                            runCatching {
-                                WebViewCompat.addDocumentStartJavaScript(this, FetchXhrCaptureScript.buildStatic(), setOf("*"))
-                            }.isSuccess
+                        docStartInstalled = installDocumentStartHook(this)
+                        // A retained pooled page keeps its already-run page script, but this composition has a fresh bridge
+                        // with no bound page: bind it to the restored page, re-injecting only without document-start support.
+                        url?.let { restored ->
+                            val token = jsBridge.bindPage(restored, activeTab.id)
+                            if (token.isNotEmpty() && !docStartInstalled) {
+                                runCatching { evaluateJavascript(FetchXhrCaptureScript.build(token), null) }
+                            }
+                        }
                     }
                     webChromeClient = PopupBlockingWebChromeClient(environment.diagnosticsLogger)
                     webViewClient =
