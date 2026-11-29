@@ -2,14 +2,21 @@ package com.alraad.feature.browser.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import com.alraad.core.common.contracts.StreamSource
+import com.alraad.feature.browser.sniffer.FetchXhrCaptureScript
+import com.alraad.feature.browser.sniffer.SnifferJsBridge
 import com.alraad.feature.browser.web.PopupBlockingWebChromeClient
 import com.alraad.feature.browser.web.SafeWebViewConfig
 
+private const val SNIFFER_BRIDGE_NAME = "AlRaadSniffer"
+
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun BrowserWebView(
     activeTab: com.alraad.feature.browser.tabs.BrowserTab?,
@@ -21,6 +28,8 @@ fun BrowserWebView(
     modifier: Modifier = Modifier,
 ) {
     val tabs = environment.tabManager
+    val jsBridge = remember(environment.sniffer) { SnifferJsBridge(environment.sniffer) }
+    val javaScriptEnabled = rememberUpdatedState(environment.settings.javaScriptEnabled)
     if (activeTab != null) {
         AndroidView(
             modifier = modifier.fillMaxSize(),
@@ -29,15 +38,28 @@ fun BrowserWebView(
                     url?.let { pageTabAssociator.restoreCurrentPage(activeTab.id, it) }
                     setBackgroundColor(backgroundColor.toArgb())
                     SafeWebViewConfig.apply(this, environment.settings)
+                    if (javaScriptEnabled.value) {
+                        runCatching { addJavascriptInterface(jsBridge, SNIFFER_BRIDGE_NAME) }
+                    }
                     webChromeClient = PopupBlockingWebChromeClient(environment.diagnosticsLogger)
                     webViewClient =
                         environment.webViewIntegration.webViewClient(
-                            onNavigationRequested = { _, url -> pageTabAssociator.recordRequest(activeTab.id, url) },
-                            onPageStart = { _, url ->
+                            onNavigationRequested = { _, url ->
+                                jsBridge.clearPage()
+                                pageTabAssociator.recordRequest(activeTab.id, url)
+                            },
+                            onPageStart = { webView, url ->
+                                jsBridge.clearPage()
                                 val page = pageTabAssociator.onPageStartedWithContext(url, activeTab.id)
                                 page.tabId?.let { id ->
                                     handlers.actions.onPageStarted(id, url, page.startsNewNavigation)
                                     if (tabs.state.value.activeTabId == id) onLoadingChange(true)
+                                    if (javaScriptEnabled.value) {
+                                        val token = jsBridge.bindPage(url, id)
+                                        if (token.isNotEmpty()) {
+                                            runCatching { webView.evaluateJavascript(FetchXhrCaptureScript.build(token), null) }
+                                        }
+                                    }
                                 }
                             },
                             onPageFinished = { webView ->
@@ -68,7 +90,16 @@ fun BrowserWebView(
                         )
                 }
             },
-            update = { webView -> syncTabUrl(pageTabAssociator, activeTab, webView, onLoadingChange) },
+            update = { webView ->
+                SafeWebViewConfig.apply(webView, environment.settings)
+                if (javaScriptEnabled.value) {
+                    runCatching { webView.addJavascriptInterface(jsBridge, SNIFFER_BRIDGE_NAME) }
+                } else {
+                    runCatching { webView.removeJavascriptInterface(SNIFFER_BRIDGE_NAME) }
+                    jsBridge.clearPage()
+                }
+                syncTabUrl(pageTabAssociator, activeTab, webView, onLoadingChange, jsBridge)
+            },
         )
     }
 }
@@ -78,8 +109,10 @@ private fun syncTabUrl(
     activeTab: com.alraad.feature.browser.tabs.BrowserTab,
     webView: android.webkit.WebView,
     onLoadingChange: (Boolean) -> Unit,
+    jsBridge: SnifferJsBridge,
 ) {
     if (pageTabAssociator.shouldLoad(activeTab.id, activeTab.url, webView.url)) {
+        jsBridge.clearPage()
         pageTabAssociator.markLoadIssued(activeTab.id, activeTab.url)
         pageTabAssociator.recordRequest(activeTab.id, activeTab.url)
         onLoadingChange(true)
