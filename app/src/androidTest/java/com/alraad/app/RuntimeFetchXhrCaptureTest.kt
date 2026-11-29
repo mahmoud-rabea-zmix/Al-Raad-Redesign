@@ -64,11 +64,18 @@ class RuntimeFetchXhrCaptureTest {
 
     @After
     fun cleanup() {
-        originalSettings?.let { saved -> kotlinx.coroutines.runBlocking { entry.settings().update(saved) } }
-        entry.streamSniffer().unregisterObservationListener(listener)
-        instrumentation.runOnMainSync { entry.tabManager().reset() }
-        server?.shutdown()
-        frameServer?.shutdown()
+        try {
+            runCatching { entry.streamSniffer().unregisterObservationListener(listener) }
+            runCatching { instrumentation.runOnMainSync { entry.tabManager().reset() } }
+            runCatching { server?.shutdown() }
+            runCatching { frameServer?.shutdown() }
+        } finally {
+            originalSettings?.let { saved ->
+                runCatching { kotlinx.coroutines.runBlocking { entry.settings().update(saved) } }
+                // Let the ad-block engine pick the restored setting up before the next test starts.
+                Thread.sleep(2_500)
+            }
+        }
     }
 
     @get:Rule val rule: org.junit.rules.TestRule = composeRule
