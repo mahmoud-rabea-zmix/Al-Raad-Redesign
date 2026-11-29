@@ -46,6 +46,7 @@ fun BrowserWebView(
                                         webView.clearHistory()
                                         if (tabs.state.value.activeTabId == activeTab.id) onLoadingChange(false)
                                     } else {
+                                        pageTabAssociator.markPageFinished(activeTab.id, url)
                                         val owner = pageTabAssociator.onPageFinished(url)
                                         if (owner == tabs.state.value.activeTabId) onLoadingChange(false)
                                         owner?.let { handlers.actions.onPageFinished(it, url, webView.title ?: "") }
@@ -67,13 +68,21 @@ fun BrowserWebView(
                         )
                 }
             },
-            update = { webView ->
-                if (pageTabAssociator.shouldLoad(activeTab.id, activeTab.url, webView.url)) {
-                    pageTabAssociator.recordRequest(activeTab.id, activeTab.url)
-                    onLoadingChange(true)
-                    webView.loadUrl(activeTab.url)
-                }
-            },
+            update = { webView -> syncTabUrl(pageTabAssociator, activeTab, webView, onLoadingChange) },
         )
+    }
+}
+
+private fun syncTabUrl(
+    pageTabAssociator: PageTabAssociator,
+    activeTab: com.alraad.feature.browser.tabs.BrowserTab,
+    webView: android.webkit.WebView,
+    onLoadingChange: (Boolean) -> Unit,
+) {
+    if (pageTabAssociator.shouldLoad(activeTab.id, activeTab.url, webView.url)) {
+        pageTabAssociator.markLoadIssued(activeTab.id, activeTab.url)
+        pageTabAssociator.recordRequest(activeTab.id, activeTab.url)
+        onLoadingChange(true)
+        webView.loadUrl(activeTab.url)
     }
 }

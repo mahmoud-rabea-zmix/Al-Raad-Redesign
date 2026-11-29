@@ -173,9 +173,10 @@ private fun NavGraphBuilder.historyBookmarksDestinations(navController: NavHostC
             onOpen = { url ->
                 navigationViewModel.open(url) {
                     navController.navigate(Routes.BROWSER) {
-                        popUpTo(Routes.BROWSER) { saveState = true }
+                        // Same options as the bottom bar. With saveState + restoreState the pop of this screen
+                        // is saved under BROWSER and immediately restored, so the browser never surfaces.
+                        popUpTo(Routes.BROWSER)
                         launchSingleTop = true
-                        restoreState = true
                     }
                 }
             },
@@ -188,9 +189,10 @@ private fun NavGraphBuilder.historyBookmarksDestinations(navController: NavHostC
             onOpen = { url ->
                 navigationViewModel.open(url) {
                     navController.navigate(Routes.BROWSER) {
-                        popUpTo(Routes.BROWSER) { saveState = true }
+                        // Same options as the bottom bar. With saveState + restoreState the pop of this screen
+                        // is saved under BROWSER and immediately restored, so the browser never surfaces.
+                        popUpTo(Routes.BROWSER)
                         launchSingleTop = true
-                        restoreState = true
                     }
                 }
             },
