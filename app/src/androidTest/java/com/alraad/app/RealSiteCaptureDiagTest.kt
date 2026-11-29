@@ -160,7 +160,9 @@ class RealSiteCaptureDiagTest {
             "if(!(t.length>0&&t.length<40&&re.test(t)&&!/login|signin|register|subscribe|download/i.test(t)))return false;" +
             "var r=e.getBoundingClientRect();if(r.width<4||r.height<4)return false;" +
             "return ![].some.call(e.children,function(c){return re.test((c.innerText||'').trim())});});" +
-            "var e=m[0];if(!e)return null;" +
+            "var vis=function(x){var q=x.getBoundingClientRect();var t=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);" +
+            "var cc=x.closest('a,button,[role=button]');return !!t&&(x===t||x.contains(t)||(cc&&(cc===t||cc.contains(t))));};" +
+            "var e=m.filter(vis)[0]||m[0];if(!e)return null;" +
             (if (scroll) "e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});" else "") +
             "var r=e.getBoundingClientRect();var vv=window.visualViewport||{width:innerWidth,height:innerHeight,offsetLeft:0,offsetTop:0};" +
             "var cx=r.left+r.width/2,cy=r.top+r.height/2;var top=document.elementFromPoint(cx,cy);" +
@@ -269,7 +271,7 @@ class RealSiteCaptureDiagTest {
         runSite(
             "shahid",
             "https://shahid.mbc.net/en",
-            listOf(Stage("^ok$|accept", optional = true, overlay = true), Stage("live|بث"), Stage("mbc ?2")),
+            listOf(Stage("^ok$|accept", optional = true, overlay = true), Stage("^main menu$"), Stage("^live"), Stage("mbc ?2")),
             25,
         )
 
