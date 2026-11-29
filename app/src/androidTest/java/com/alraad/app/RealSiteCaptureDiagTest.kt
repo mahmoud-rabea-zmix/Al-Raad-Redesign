@@ -65,13 +65,121 @@ class RealSiteCaptureDiagTest {
             id?.let { entry.tabManager().webViewPool(instrumentation.targetContext.applicationContext).get(it) }
         }
 
+    private var evalTimeouts = 0
+
+    private fun noteEvalTimeout(): String {
+        if (++evalTimeouts >= 2) {
+            log("ABORT: WebView/main thread unresponsive twice in a row")
+            throw AssertionError("WebView/main thread unresponsive twice in a row (site=$site)")
+        }
+        return EVAL_TIMEOUT
+    }
+
     private fun evalString(js: String): String {
-        val view = activeView() ?: return "noview-or-main-unresponsive"
-        val result = java.util.concurrent.atomic.AtomicReference<String>("pending")
-        mainHandler.post { view.evaluateJavascript(js) { result.set(it) } }
+        val view = activeView() ?: return noteEvalTimeout()
+        val result = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        mainHandler.post { view.evaluateJavascript(js) { result.set(it ?: "null") } }
         val end = System.currentTimeMillis() + 5_000
-        while (result.get() == "pending" && System.currentTimeMillis() < end) Thread.sleep(100)
-        return result.get()
+        while (result.get() == null && System.currentTimeMillis() < end) Thread.sleep(100)
+        val out = result.get() ?: return noteEvalTimeout()
+        evalTimeouts = 0
+        return out
+    }
+
+    /** Waits on the wall clock until the active tab's WebView is on [host] (or a subdomain). The view is fetched OUTSIDE onMain. */
+    private fun awaitNavigated(
+        host: String,
+        timeoutMs: Long,
+    ) {
+        val end = System.currentTimeMillis() + timeoutMs
+        var last = "none"
+        while (System.currentTimeMillis() < end) {
+            val view = activeView()
+            last = if (view == null) "no-view" else onMain { view.url } ?: "main-unresponsive"
+            val h = runCatching { android.net.Uri.parse(last).host }.getOrNull().orEmpty()
+            if (h == host || h.endsWith(".$host")) return
+            Thread.sleep(250)
+        }
+        log("NOT NAVIGATED to $host within ${timeoutMs}ms; last=${redact(last)}")
+        capture("scenario-realsite-$site-notnavigated.png")
+        throw AssertionError("requested navigation to $host not reached; last=${redact(last)}")
+    }
+
+    private class Stage(val regex: String, val optional: Boolean = false, val overlay: Boolean = false)
+
+    private fun locateJs(
+        regex: String,
+        scroll: Boolean,
+    ): String =
+        "(function(){var re=new RegExp('$regex','i');" +
+            "var all=[].slice.call(document.querySelectorAll('a,button,[role=button],div,span,li,img'));" +
+            "var m=all.filter(function(e){var t=((e.innerText||'')+' '+(e.getAttribute('alt')||'')+' '+(e.getAttribute('aria-label')||'')).trim();" +
+            "if(!(t.length>0&&t.length<40&&re.test(t)&&!/login|signin|register|subscribe|download/i.test(t)))return false;" +
+            "var r=e.getBoundingClientRect();if(r.width<4||r.height<4)return false;" +
+            "return ![].some.call(e.children,function(c){return re.test((c.innerText||'').trim())});});" +
+            "var e=m[0];if(!e)return null;" +
+            (if (scroll) "e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});" else "") +
+            "var r=e.getBoundingClientRect();var vv=window.visualViewport||{width:innerWidth,height:innerHeight,offsetLeft:0,offsetTop:0};" +
+            "var cx=r.left+r.width/2,cy=r.top+r.height/2;var top=document.elementFromPoint(cx,cy);" +
+            "var c=e.closest('a,button,[role=button]');var covered=!top||!(e===top||e.contains(top)||(c&&(c===top||c.contains(top))));" +
+            "return JSON.stringify({cx:cx,cy:cy,vw:vv.width,vh:vv.height,ox:vv.offsetLeft,oy:vv.offsetTop,covered:covered," +
+            "cover:top?top.tagName:'none',t:(e.innerText||e.getAttribute('alt')||'').trim().slice(0,30)});})()"
+
+    /** The matching element's viewport geometry, or null when absent. Scrolls instantly into view first when [scroll]. */
+    private fun locate(
+        regex: String,
+        scroll: Boolean,
+    ): org.json.JSONObject? {
+        val raw = evalString(locateJs(regex, scroll))
+        if (raw == EVAL_TIMEOUT || raw == "null") return null
+        // evaluateJavascript returns a JSON-encoded string; decode it once, then parse the object.
+        return org.json.JSONObject(org.json.JSONTokener(raw).nextValue() as String)
+    }
+
+    /**
+     * A real touch (UiAutomation-injected MotionEvent) on the smallest visible element whose own text matches [regex].
+     * Returns null when nothing matched. Throws if the element is covered by something else or lies outside the visible
+     * part of the WebView, so a tap never lands on the wrong thing silently.
+     */
+    private fun nativeTap(regex: String): String? {
+        val view = activeView() ?: return null
+        onMain {
+            (
+                view.context.getSystemService(
+                    android.content.Context.INPUT_METHOD_SERVICE,
+                ) as android.view.inputmethod.InputMethodManager
+            ).hideSoftInputFromWindow(view.windowToken, 0)
+        }
+        locate(regex, scroll = true) ?: return null
+        Thread.sleep(400)
+        val o = locate(regex, scroll = false) ?: return null
+        val tag = o.getString("t")
+        if (o.getBoolean("covered")) {
+            log("TAP ABORTED: '$tag' is covered by <${o.getString("cover")}>")
+            throw AssertionError("element '$tag' for /$regex/ is covered by ${o.getString("cover")}")
+        }
+        val loc = IntArray(2)
+        val visible = android.graphics.Rect()
+        val seen =
+            onMain {
+                view.getLocationOnScreen(loc)
+                view.getGlobalVisibleRect(visible)
+            } ?: false
+        val sx = loc[0] + ((o.getDouble("cx") - o.getDouble("ox")) * view.width / o.getDouble("vw")).toFloat()
+        val sy = loc[1] + ((o.getDouble("cy") - o.getDouble("oy")) * view.height / o.getDouble("vh")).toFloat()
+        if (!seen || !visible.contains(sx.toInt(), sy.toInt())) {
+            log("TAP ABORTED: '$tag' at ${sx.toInt()},${sy.toInt()} is outside the visible WebView area $visible")
+            throw AssertionError("element '$tag' for /$regex/ is outside the visible WebView area")
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        listOf(android.view.MotionEvent.ACTION_DOWN to now, android.view.MotionEvent.ACTION_UP to now + 80).forEach { (action, t) ->
+            val ev = android.view.MotionEvent.obtain(now, t, action, sx, sy, 0)
+            ev.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            instrumentation.uiAutomation.injectInputEvent(ev, true)
+            ev.recycle()
+            Thread.sleep(80)
+        }
+        return "tapped '$tag' at ${sx.toInt()},${sy.toInt()}"
     }
 
     private fun clickJs(regex: String): String =
@@ -82,10 +190,7 @@ class RealSiteCaptureDiagTest {
             "return 'clicked:'+c.tagName+':'+((e.innerText||e.getAttribute('alt')||'').trim().slice(0,30));})()"
 
     private fun settle(seconds: Int) {
-        repeat(seconds / 2) {
-            composeRule.waitForIdle()
-            Thread.sleep(2_000)
-        }
+        repeat(seconds / 2) { Thread.sleep(2_000) }
     }
 
     private fun pageState(): String =
@@ -96,10 +201,16 @@ class RealSiteCaptureDiagTest {
         )
 
     @Test(timeout = 420_000)
-    fun rotana() = runSite("rotana", "https://rotana.net/ar", listOf("سينما|cinema", "كلاسيك|classic"), 25)
+    fun rotana() = runSite("rotana", "https://rotana.net/ar", listOf(Stage("سينما|cinema|كلاسيك|classic")), 25)
 
     @Test(timeout = 420_000)
-    fun shahid() = runSite("shahid", "https://shahid.mbc.net/en", listOf("^ok$|accept", "live|بث", "mbc ?2"), 25)
+    fun shahid() =
+        runSite(
+            "shahid",
+            "https://shahid.mbc.net/en",
+            listOf(Stage("^ok$|accept", optional = true, overlay = true), Stage("live|بث"), Stage("mbc ?2")),
+            25,
+        )
 
     @Test(timeout = 300_000)
     fun egybest() = runSite("egybest", "https://www.egybest.co.in/", emptyList(), 60)
@@ -109,13 +220,17 @@ class RealSiteCaptureDiagTest {
         writeText("scenario-realsite-$site-log-${logCount++}.txt", report.toString())
     }
 
+    private companion object {
+        const val EVAL_TIMEOUT = "EVAL_TIMEOUT"
+    }
+
     private var site = ""
     private var logCount = 0
 
     private fun runSite(
         name: String,
         url: String,
-        stages: List<String>,
+        stages: List<Stage>,
         loadWait: Int,
     ) {
         site = name
@@ -124,17 +239,34 @@ class RealSiteCaptureDiagTest {
         try {
             log("=== $name $url")
             composeRule.waitUntil(20_000) { composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            log("submit: typing url")
             composeRule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement(url)
             composeRule.onAllNodes(hasSetTextAction()).onFirst().performImeAction()
-            composeRule.waitForIdle()
+            log("submit: ime action sent")
+            awaitNavigated(android.net.Uri.parse(url).host.orEmpty().removePrefix("www."), 45_000)
             settle(loadWait)
             log("load: ${pageState()} observed=${observed.size}")
             capture("scenario-realsite-$name-loaded.png")
-            for ((i, regex) in stages.withIndex()) {
-                log("stage$i /$regex/ -> ${evalString(clickJs(regex))}")
-                settle(15)
-                log("  state: ${pageState()} observed=${observed.size}")
+            for ((i, stage) in stages.withIndex()) {
+                val before = pageState()
+                val tapped = nativeTap(stage.regex)
+                if (tapped == null && stage.optional) {
+                    log("stage$i /${stage.regex}/ -> absent (optional, skipped)")
+                    continue
+                }
+                log("stage$i /${stage.regex}/ -> ${tapped ?: "nomatch"}")
+                capture("scenario-realsite-$name-stage$i-tap.png")
+                if (tapped == null) {
+                    log("STAGE NOT REACHED: stage$i matched nothing; stopping (no later stage is attempted)")
+                    throw AssertionError("stage $i /${stage.regex}/ matched nothing on $name")
+                }
+                settle(8)
+                log("  state: ${pageState()} (before: $before) observed=${observed.size}")
                 capture("scenario-realsite-$name-stage$i.png")
+                if (stage.overlay && locate(stage.regex, scroll = false) != null) {
+                    // A regex match is not proof the dialog is still up (it can be unrelated text): record it as uncertain.
+                    log("OVERLAY RECHECK: a /${stage.regex}/ match remains after the tap; UNCERTAIN, judge from the stage screenshot only")
+                }
             }
             if (stages.isNotEmpty()) {
                 log(
