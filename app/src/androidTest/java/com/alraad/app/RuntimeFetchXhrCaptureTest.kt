@@ -44,12 +44,14 @@ class RuntimeFetchXhrCaptureTest {
     private val observed = CopyOnWriteArrayList<Triple<StreamUrl, String?, String?>>()
     private val listener = StreamObservationListener { stream, pageUrl, tabId -> observed += Triple(stream, pageUrl, tabId) }
     private var server: MockWebServer? = null
+    private var frameServer: MockWebServer? = null
 
     @After
     fun cleanup() {
         entry.streamSniffer().unregisterObservationListener(listener)
         instrumentation.runOnMainSync { entry.tabManager().reset() }
         server?.shutdown()
+        frameServer?.shutdown()
     }
 
     @get:Rule val rule: org.junit.rules.TestRule = composeRule
@@ -99,8 +101,30 @@ class RuntimeFetchXhrCaptureTest {
 
     @Test(timeout = 240_000)
     fun pageFetchAndXhrReachSnifferAndSurviveSectionSwitch() {
+        // A second server is a second origin: the player iframe is cross-origin, like a multi-server watch site.
+        val fs =
+            MockWebServer().apply {
+                dispatcher =
+                    object : Dispatcher() {
+                        override fun dispatch(request: RecordedRequest) =
+                            when {
+                                request.path.orEmpty().startsWith("/media/") ->
+                                    MockResponse().setHeader("Content-Type", "application/vnd.apple.mpegurl").setBody("#EXTM3U")
+                                else ->
+                                    MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(
+                                        "<html><body>frame<script>fetch('/media/frame-'+location.pathname.substring(1)+'.m3u8'," +
+                                            "{headers:{Accept:'*/*'}});</script></body></html>",
+                                    )
+                            }
+                    }
+                start()
+            }
+        frameServer = fs
+        val frameBase = fs.url("/").toString().trimEnd('/')
         val page =
-            "<html><head><title>fetch-xhr-fixture</title></head><body>fixture<script>" +
+            "<html><head><title>fetch-xhr-fixture</title></head><body>fixture" +
+                "<iframe id='f' src='$frameBase/one'></iframe><script>" +
+                "window.switchServer=function(n){document.getElementById('f').src='$frameBase/'+n;};" +
                 "window.fire=function(n){fetch('/media/'+n+'.m3u8',{headers:{Authorization:'Bearer synthetic-fixture',Accept:'*/*'}});};" +
                 "window.fire('one');" +
                 "var x=new XMLHttpRequest();x.open('GET','/media/two.m3u8');x.setRequestHeader('Range','bytes=0-1');x.send();" +
@@ -159,6 +183,26 @@ class RuntimeFetchXhrCaptureTest {
         val four = awaitJsBridge("/media/four.m3u8")
         assertEquals("after a tab switch away and back the observation must carry the original tab", tabId, four.third)
         assertEquals(url, four.second)
+
+        // Same-page server switching: a cross-origin iframe loaded at page start and one swapped in later, with no
+        // top-level navigation, then pushState and #hash changes on the top page. All must stay on the original tab.
+        awaitJsBridge("/media/frame-one.m3u8").let { assertEquals("iframe capture must carry the tab", tabId, it.third) }
+        instrumentation.runOnMainSync { checkNotNull(activeWebView()).evaluateJavascript("window.switchServer('two')", null) }
+        val swapped = awaitJsBridge("/media/frame-two.m3u8")
+        assertEquals("swapped iframe server must carry the tab", tabId, swapped.third)
+        assertEquals("swapped iframe server must attach to the top page", url, swapped.second)
+        instrumentation.runOnMainSync {
+            checkNotNull(activeWebView()).evaluateJavascript("history.pushState(null,'','/spa-next');window.fire('spa')", null)
+        }
+        val spa = awaitJsBridge("/media/spa.m3u8")
+        assertEquals(tabId, spa.third)
+        assertEquals("pushState must not detach the stream from its page", url, spa.second)
+        instrumentation.runOnMainSync {
+            checkNotNull(activeWebView()).evaluateJavascript("location.hash='#s2';window.fire('hash')", null)
+        }
+        val hash = awaitJsBridge("/media/hash.m3u8")
+        assertEquals(tabId, hash.third)
+        assertEquals("hash change must not detach the stream from its page", url, hash.second)
 
         // Credential scrubbing: the synthetic Authorization value must not appear in diagnostics.
         val diagnostics = kotlinx.coroutines.runBlocking { entry.diagnosticsLogger().exportAsText() }
