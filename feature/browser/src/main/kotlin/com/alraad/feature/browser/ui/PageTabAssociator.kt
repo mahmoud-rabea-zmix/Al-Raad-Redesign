@@ -17,6 +17,9 @@ class PageTabAssociator {
         tabUrl: String,
         webViewUrl: String?,
     ): Boolean {
+        // A fresh WebView is already blank. Loading about:blank into it would add a real history entry,
+        // so Back on the first real page would stop on a blank page instead of returning to search.
+        if (tabUrl == BLANK_URL && webViewUrl == null) return false
         return tabUrl.isNotBlank() && tabUrl != webViewUrl && syncedTabUrls[tabId] != tabUrl
     }
 
@@ -120,6 +123,7 @@ class PageTabAssociator {
 
     private companion object {
         const val MAX_PAGE_MAPPINGS = 256
+        const val BLANK_URL = "about:blank"
         const val MAX_PENDING_NAVIGATIONS = 64
     }
 }

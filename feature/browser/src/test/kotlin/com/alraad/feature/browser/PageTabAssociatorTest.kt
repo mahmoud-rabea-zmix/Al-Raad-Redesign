@@ -161,4 +161,11 @@ class PageTabAssociatorTest {
         associator.markLoadIssued("tabA", a)
         assertFalse(associator.shouldLoad("tabA", a, "about:blank"))
     }
+
+    @Test
+    fun `fresh blank tab does not load about blank but a used webview can return to it`() {
+        val associator = PageTabAssociator()
+        assertFalse(associator.shouldLoad("tabA", "about:blank", null))
+        assertTrue(associator.shouldLoad("tabA", "about:blank", "https://a.example/"))
+    }
 }
