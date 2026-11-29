@@ -201,6 +201,7 @@ class RuntimeFetchXhrCaptureTest {
         instrumentation.runOnMainSync {
             swapView.evaluateJavascript(swapJs) { servedPaths.add("swap-js=$it") }
         }
+        // Strict gate: the reassigned iframe must be captured. The appended iframe is reported separately, never as a pass.
         val swapped =
             try {
                 awaitJsBridge("/media/frame-two.m3u8", timeoutMs = 25_000)
@@ -209,12 +210,22 @@ class RuntimeFetchXhrCaptureTest {
                     "JSON.stringify({loads:window.__fl,f:document.getElementById('f').src," +
                         "g:(document.getElementById('g')||{}).src,vis:document.visibilityState})"
                 instrumentation.runOnMainSync { swapView.evaluateJavascript(probe) { servedPaths.add("probe=$it") } }
-                Thread.sleep(1_000)
-                try {
-                    awaitJsBridge("/media/frame-threex.m3u8", timeoutMs = 5_000)
-                } catch (threeMissing: AssertionError) {
-                    throw AssertionError("neither swapped nor appended frame captured: ${twoMissing.message}", threeMissing)
+                var viewState = ""
+                instrumentation.runOnMainSync {
+                    viewState =
+                        "attached=${swapView.isAttachedToWindow} winVis=${swapView.windowVisibility} vis=${swapView.visibility} " +
+                        "size=${swapView.width}x${swapView.height} shown=${swapView.isShown}"
                 }
+                Thread.sleep(1_000)
+                val diagnostics = kotlinx.coroutines.runBlocking { entry.diagnosticsLogger().exportAsText() }
+                val frameLines =
+                    diagnostics.lines().filter { it.contains(":${frameBase.substringAfterLast(':')}") || it.contains("Blocked") }
+                val appended = observed.any { it.first.url.endsWith("/media/frame-threex.m3u8") }
+                throw AssertionError(
+                    "reassigned iframe not captured. view=[$viewState] appendedFrameCaptured=$appended " +
+                        "diagLines(frame port or Blocked)=${frameLines.take(20)} diagTotalLines=${diagnostics.lines().size}",
+                    twoMissing,
+                )
             }
         assertEquals("swapped iframe server must carry the tab", tabId, swapped.third)
         assertEquals("swapped iframe server must attach to the top page", url, swapped.second)
