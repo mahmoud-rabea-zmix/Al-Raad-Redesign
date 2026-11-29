@@ -42,10 +42,10 @@ fun SettingsScreen(
     val settings by viewModel.settings.collectAsState()
     val blocklists by viewModel.blocklists.collectAsState()
     val listsUpdating by viewModel.listsUpdating.collectAsState()
+    val protection by viewModel.protection.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refreshProtection() }
     Column(modifier = modifier.fillMaxSize().padding(12.dp)) {
-        TextButton(onClick = onOpenDiagnostics, modifier = Modifier.fillMaxWidth()) {
-            Text("سجل التشخيص / Diagnostics log")
-        }
+        DiagnosticsEntryCard(onClick = onOpenDiagnostics)
         SettingToggle("حظر الإعلانات / Ad blocking", settings.adBlockEnabled) { on ->
             viewModel.update { it.copy(adBlockEnabled = on) }
         }
@@ -57,9 +57,15 @@ fun SettingsScreen(
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         Text("قوائم الحجب / Block lists", style = MaterialTheme.typography.titleSmall)
+        Text(protection.label(settings.adBlockEnabled), style = MaterialTheme.typography.bodySmall)
         blocklists.forEach { item ->
             val status =
-                if (item.lastUpdated > 0) "آخر تحديث ${formatTimestamp(item.lastUpdated)}" else "النسخة المدمجة فقط"
+                when {
+                    item.awaitingRefresh -> "بانتظار تنزيل جديد، غير مطبّقة حاليًا"
+                    item.cosmeticOnly -> "قواعد تجميلية فقط، غير مطبّقة (الحجب على الشبكة فقط)"
+                    item.lastUpdated > 0 -> "آخر تحديث ${formatTimestamp(item.lastUpdated)}"
+                    else -> "النسخة المدمجة فقط"
+                }
             SettingToggle("${item.name} — $status", item.enabled) { on ->
                 viewModel.setListEnabled(item.id, on)
             }
@@ -94,7 +100,7 @@ private fun SettingToggle(
 fun DiagnosticsScreen(
     viewModel: SettingsDiagnosticsViewModel,
     onExport: (String) -> Unit,
-    onCopy: (String) -> Unit = {},
+    onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val logs by viewModel.logs.collectAsState()
@@ -237,7 +243,7 @@ private fun DiagnosticsLogEntry(entry: DiagEntry) {
         )
         if (entry.details.isNotEmpty()) {
             Text(
-                entry.details.entries.joinToString("\\n") { "${it.key}=${it.value}" },
+                entry.details.entries.joinToString("\n") { "${it.key}=${it.value}" },
                 style = MaterialTheme.typography.bodySmall,
             )
         }

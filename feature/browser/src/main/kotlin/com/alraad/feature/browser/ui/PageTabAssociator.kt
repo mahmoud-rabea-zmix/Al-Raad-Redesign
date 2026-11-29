@@ -6,7 +6,9 @@ class PageTabAssociator {
         object : LinkedHashMap<String, String>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > MAX_PAGE_MAPPINGS
         }
-    private var lastRequestedNavigation: Pair<String, String>? = null
+
+    // Per tab: the last tab.url already applied to its WebView (app-issued load or a finished page).
+    private val syncedTabUrls = mutableMapOf<String, String>()
     private var lastBoundTabId: String? = null
 
     @Synchronized
@@ -15,7 +17,10 @@ class PageTabAssociator {
         tabUrl: String,
         webViewUrl: String?,
     ): Boolean {
-        return tabUrl.isNotBlank() && tabUrl != webViewUrl && (tabId to tabUrl) != lastRequestedNavigation
+        // A fresh WebView is already blank. Loading about:blank into it would add a real history entry,
+        // so Back on the first real page would stop on a blank page instead of returning to search.
+        if (tabUrl == BLANK_URL && webViewUrl == null) return false
+        return tabUrl.isNotBlank() && tabUrl != webViewUrl && syncedTabUrls[tabId] != tabUrl
     }
 
     @Synchronized
@@ -23,7 +28,6 @@ class PageTabAssociator {
         tabId: String,
         tabUrl: String,
     ) {
-        lastRequestedNavigation = tabId to tabUrl
         pageTabIds.entries.removeAll { it.value == tabId }
         // One WebView has one in-flight top-level navigation per tab. Repeated
         // address-bar / shouldOverride callbacks must not leave stale pending owners.
@@ -32,13 +36,43 @@ class PageTabAssociator {
         if (pendingNavigationTabs.size > MAX_PENDING_NAVIGATIONS) pendingNavigationTabs.removeAt(0)
     }
 
+    /**
+     * The app issued a load for [tabUrl]. Navigations that start inside the WebView (link, history,
+     * script) are not recorded here, so a stale tab URL is never replayed over them.
+     */
+    @Synchronized
+    fun markLoadIssued(
+        tabId: String,
+        tabUrl: String,
+    ) {
+        syncedTabUrls[tabId] = tabUrl
+    }
+
+    /**
+     * [tabId]'s own WebView finished [url]. The caller passes the tab that owns that WebView, not a
+     * URL lookup, so two tabs on the same URL stay independent. The tab URL follows this page.
+     */
+    @Synchronized
+    fun markPageFinished(
+        tabId: String,
+        url: String,
+    ) {
+        syncedTabUrls[tabId] = url
+    }
+
+    /** Forget what was applied to [tabId]'s WebView, e.g. when the tab returns to the blank search state. */
+    @Synchronized
+    fun resetSynced(tabId: String) {
+        syncedTabUrls.remove(tabId)
+    }
+
     /** Remove navigation and page ownership state for tabs that have been closed. */
     @Synchronized
     fun retainTabs(activeTabIds: Set<String>) {
         pendingNavigationTabs.removeAll { it.second !in activeTabIds }
         pageTabIds.entries.removeAll { it.value !in activeTabIds }
         if (lastBoundTabId !in activeTabIds) lastBoundTabId = null
-        if (lastRequestedNavigation?.first !in activeTabIds) lastRequestedNavigation = null
+        syncedTabUrls.keys.removeAll { it !in activeTabIds }
     }
 
     @Synchronized
@@ -69,6 +103,17 @@ class PageTabAssociator {
         return PageStartAssociation(ownerTabId, startsNewNavigation)
     }
 
+    /** Restore ownership for a retained document after BrowserScreen is recreated. */
+    @Synchronized
+    fun restoreCurrentPage(
+        tabId: String,
+        url: String,
+    ) {
+        if (url.isBlank() || url == "about:blank") return
+        pageTabIds[url] = tabId
+        lastBoundTabId = tabId
+    }
+
     @Synchronized
     fun onPageFinished(url: String): String? = pageTabIds[url]
 
@@ -78,6 +123,7 @@ class PageTabAssociator {
 
     private companion object {
         const val MAX_PAGE_MAPPINGS = 256
+        const val BLANK_URL = "about:blank"
         const val MAX_PENDING_NAVIGATIONS = 64
     }
 }

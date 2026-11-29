@@ -9,6 +9,8 @@ data class BlocklistSource(
     val enabledByDefault: Boolean,
     /** A download below this many parsed domains never promotes (last-known-good kept). */
     val minDomains: Int = 100,
+    /** True when the list is plain hosts format (trusted domain-for-domain), false for Adblock Plus syntax. */
+    val hostsFormat: Boolean = false,
 )
 
 /**
@@ -29,6 +31,7 @@ object BlocklistCatalog {
                 url = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
                 license = "MIT",
                 enabledByDefault = true,
+                hostsFormat = true,
             ),
             BlocklistSource(
                 id = "easylist",
@@ -82,7 +85,7 @@ object BlocklistCatalog {
                 url = "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-social.txt",
                 license = "MPL-2.0",
                 enabledByDefault = true,
-                minDomains = 10,
+                minDomains = 3,
             ),
             // Brave Unbreak is deliberately excluded: it is almost entirely @@
             // exception rules, which this domain-subset engine never applies, so a

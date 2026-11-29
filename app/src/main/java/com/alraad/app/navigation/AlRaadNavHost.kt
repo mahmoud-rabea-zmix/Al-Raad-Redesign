@@ -1,5 +1,8 @@
 package com.alraad.app.navigation
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -101,6 +104,7 @@ fun AlRaadNavHost(navController: NavHostController) {
 private fun NavGraphBuilder.browserDestination(navController: NavHostController) {
     composable(Routes.BROWSER) {
         val viewModel: BrowserViewModel = hiltViewModel()
+        val context = LocalContext.current
         val settings by viewModel.settings.collectAsState()
         val detectedStreams by viewModel.detectedStreams.collectAsState()
         BrowserScreen(
@@ -110,6 +114,7 @@ private fun NavGraphBuilder.browserDestination(navController: NavHostController)
             sniffer = viewModel.sniffer,
             subtitleSniffer = viewModel.subtitleSniffer,
             settings = settings,
+            onExit = { context.findActivity()?.finish() },
             handlers =
                 com.alraad.feature.browser.ui.BrowserHandlers(
                     detectedStreams =
@@ -168,9 +173,10 @@ private fun NavGraphBuilder.historyBookmarksDestinations(navController: NavHostC
             onOpen = { url ->
                 navigationViewModel.open(url) {
                     navController.navigate(Routes.BROWSER) {
-                        popUpTo(Routes.BROWSER) { saveState = true }
+                        // Same options as the bottom bar. With saveState + restoreState the pop of this screen
+                        // is saved under BROWSER and immediately restored, so the browser never surfaces.
+                        popUpTo(Routes.BROWSER)
                         launchSingleTop = true
-                        restoreState = true
                     }
                 }
             },
@@ -183,9 +189,10 @@ private fun NavGraphBuilder.historyBookmarksDestinations(navController: NavHostC
             onOpen = { url ->
                 navigationViewModel.open(url) {
                     navController.navigate(Routes.BROWSER) {
-                        popUpTo(Routes.BROWSER) { saveState = true }
+                        // Same options as the bottom bar. With saveState + restoreState the pop of this screen
+                        // is saved under BROWSER and immediately restored, so the browser never surfaces.
+                        popUpTo(Routes.BROWSER)
                         launchSingleTop = true
-                        restoreState = true
                     }
                 }
             },
@@ -218,35 +225,35 @@ private fun NavGraphBuilder.settingsDestination(navController: NavHostController
         DiagnosticsScreen(
             viewModel = hiltViewModel<SettingsDiagnosticsViewModel>(),
             onExport = { text ->
-                // User-initiated file export: write the log to app cache and hand it
-                // to the share sheet as a .txt via FileProvider. Falls back to the
-                // clipboard if the file cannot be written or no share target exists.
-                runCatching {
-                    val dir = java.io.File(context.cacheDir, "diagnostics").apply { mkdirs() }
-                    val file = java.io.File(dir, "alraad-diagnostics-" + System.currentTimeMillis() + ".txt")
-                    file.writeText(text)
-                    val uri =
-                        androidx.core.content.FileProvider.getUriForFile(
-                            context,
-                            context.packageName + ".fileprovider",
-                            file,
-                        )
-                    val send =
-                        android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                    context.startActivity(android.content.Intent.createChooser(send, null))
-                }.onFailure {
-                    val clipboard =
-                        context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("diagnostics log", text))
-                }
+                val message =
+                    when (exportDiagnostics(context, text) { context.startActivity(it) }) {
+                        ExportResult.SHARED -> null
+                        ExportResult.EMPTY -> "لا يوجد ما يُصدَّر / Nothing to export"
+                        ExportResult.COPIED_INSTEAD ->
+                            "تعذر التصدير، تم النسخ بدلًا منه / Export failed, copied instead"
+                        ExportResult.FAILED -> "تعذر التصدير / Export failed"
+                    }
+                message?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
+            },
+            onCopy = { text ->
+                val message =
+                    when (copyDiagnostics(context, text)) {
+                        CopyResult.COPIED -> "تم النسخ / Copied"
+                        CopyResult.EMPTY -> "لا يوجد ما يُنسخ / Nothing to copy"
+                        CopyResult.FAILED -> "تعذر النسخ / Copy failed"
+                    }
+                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
             },
         )
     }
 }
+
+private tailrec fun Context.findActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
 
 @Composable
 private fun PlaceholderScreen(label: String) {
