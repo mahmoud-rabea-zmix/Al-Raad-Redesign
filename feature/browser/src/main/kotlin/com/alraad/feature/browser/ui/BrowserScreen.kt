@@ -168,14 +168,6 @@ private fun BrowserWebViewHost(
     pageTabAssociator: PageTabAssociator,
     onLoadingChange: (Boolean) -> Unit,
 ) {
-    // AndroidView.update alone did not re-run for a blank tab whose URL was set right after creation
-    // (History runtime test: no sync call after the URL change). Re-sync on every tab id/url change.
-    LaunchedEffect(activeTab?.id, activeTab?.url) {
-        val tab = activeTab ?: return@LaunchedEffect
-        environment.webViewPool.get(tab.id)?.let { webView ->
-            syncTabUrl(environment, pageTabAssociator, tab, webView, onLoadingChange)
-        }
-    }
     key(activeTab?.id) {
         BrowserWebView(
             activeTab = activeTab,

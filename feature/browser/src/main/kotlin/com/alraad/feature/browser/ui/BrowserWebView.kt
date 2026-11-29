@@ -79,7 +79,7 @@ fun BrowserWebView(
     }
 }
 
-internal fun syncTabUrl(
+private fun syncTabUrl(
     environment: BrowserWebViewEnvironment,
     pageTabAssociator: PageTabAssociator,
     activeTab: com.alraad.feature.browser.tabs.BrowserTab,
