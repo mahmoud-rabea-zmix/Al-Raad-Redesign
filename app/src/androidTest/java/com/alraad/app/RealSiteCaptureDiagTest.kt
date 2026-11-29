@@ -102,12 +102,9 @@ class RealSiteCaptureDiagTest {
             pump(250)
         }
         log("NOT NAVIGATED to $host within ${timeoutMs}ms; last=${redact(last)}")
-        log(
-            "on failure only (reading semantics may itself sync Compose): set-text fields=" +
-                composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map {
-                    it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.EditableText)?.text?.let(::redact)
-                },
-        )
+        // Plain state reads, no Compose sync: did the submit reach TabManager, and did the WebView ever get a url?
+        val tabState = entry.tabManager().state.value
+        log("tab state: active=${tabState.activeTabId != null} tabUrls=${tabState.tabs.map { redact(it.url) }}")
         capture("scenario-realsite-$site-notnavigated.png")
         throw AssertionError("requested navigation to $host not reached; last=${redact(last)}")
     }
@@ -262,10 +259,14 @@ class RealSiteCaptureDiagTest {
         try {
             log("=== $name $url")
             composeRule.waitUntil(20_000) { composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            capture("scenario-realsite-$name-before.png")
             log("submit: typing url")
             composeRule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement(url)
             composeRule.onAllNodes(hasSetTextAction()).onFirst().performImeAction()
             log("submit: ime action sent")
+            // Docs: with autoAdvance=true, waitForIdle advances the clock until Compose is idle, so a looping animation
+            // (page-load indicator) can never become idle. Take over the clock now, and pump frames explicitly.
+            composeRule.mainClock.autoAdvance = false
             awaitNavigated(android.net.Uri.parse(url).host.orEmpty().removePrefix("www."), 45_000)
             settle(loadWait)
             log("load: ${pageState()} observed=${observed.size}")
@@ -322,6 +323,7 @@ class RealSiteCaptureDiagTest {
                     .map { v -> redact(v.value.substringAfter("url=", "").substringBefore(',')) }
             log("adblockBlocked=${blockedUrls.size} sample=${blockedUrls.distinct().take(25)} unusedLines=${blocked.size}")
         } finally {
+            composeRule.mainClock.autoAdvance = true
             entry.streamSniffer().unregisterObservationListener(listener)
             log("done")
         }
