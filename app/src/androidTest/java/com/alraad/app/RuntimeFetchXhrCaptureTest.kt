@@ -80,6 +80,23 @@ class RuntimeFetchXhrCaptureTest {
         )
     }
 
+    private fun awaitActiveUrl(
+        expected: String,
+        timeoutMs: Long = 30_000,
+    ) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            var current: String? = null
+            instrumentation.runOnMainSync { current = activeWebView()?.url }
+            if (current == expected) return
+            composeRule.waitForIdle()
+            Thread.sleep(250)
+        }
+        var actual: String? = null
+        instrumentation.runOnMainSync { actual = activeWebView()?.url }
+        assertEquals("active WebView url (tabs=${entry.tabManager().state.value.tabs.map { it.url }})", expected, actual)
+    }
+
     @Test(timeout = 240_000)
     fun pageFetchAndXhrReachSnifferAndSurviveSectionSwitch() {
         val page =
@@ -129,6 +146,19 @@ class RuntimeFetchXhrCaptureTest {
         assertEquals("after the switch the observation must still carry the tab", tabId, three.third)
         assertEquals(url, three.second)
         assertNotNull(three.first.headers["Authorization"])
+
+        // Active-tab switch away and back. BrowserScreen has no tab strip, so this drives TabManager directly; it
+        // exercises the composition rebuild for another tab, not a user-visible control.
+        val secondUrl = s.url("/second-${System.currentTimeMillis()}").toString()
+        instrumentation.runOnMainSync { entry.tabManager().openTab(secondUrl) }
+        awaitActiveUrl(secondUrl)
+        assertTrue("second tab must be a different active tab", entry.tabManager().state.value.activeTabId != tabId)
+        instrumentation.runOnMainSync { entry.tabManager().switchTo(checkNotNull(tabId)) }
+        awaitActiveUrl(url)
+        instrumentation.runOnMainSync { checkNotNull(activeWebView()).evaluateJavascript("window.fire('four')", null) }
+        val four = awaitJsBridge("/media/four.m3u8")
+        assertEquals("after a tab switch away and back the observation must carry the original tab", tabId, four.third)
+        assertEquals(url, four.second)
 
         // Credential scrubbing: the synthetic Authorization value must not appear in diagnostics.
         val diagnostics = kotlinx.coroutines.runBlocking { entry.diagnosticsLogger().exportAsText() }
