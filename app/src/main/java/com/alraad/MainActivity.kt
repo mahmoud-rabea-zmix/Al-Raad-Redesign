@@ -11,6 +11,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -38,7 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.navigation.NavHostController
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -186,7 +187,7 @@ private fun AlRaadApp(
                     isArabic = isArabic,
                     onToggleLanguage = onToggleLanguage,
                     onOpenDiagnostics = {},
-                    versionName = BuildConfig.VERSION_NAME
+                    versionName = com.alraad.app.BuildConfig.VERSION_NAME
                 )
             }
             composable(RaadDestination.Player.route) {
@@ -260,14 +261,14 @@ private fun RedesignedHomePlaceholder(
         androidx.compose.material3.Text("Al-Raad", style = androidx.compose.material3.MaterialTheme.typography.displayLarge)
         androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(12.dp))
         androidx.compose.material3.Text(
-            "Home placeholder — wire your existing Home content here.",
+            // The real Home screen now lives in com.alraad.ui.home and is wired in
+            // AlRaadNavHost; this shell is only a standalone design preview.
+            "شاشة الرئيسية — المحتوى الحقيقي في com.alraad.ui.home.",
             color = AlRaadColors.TextSecondary
         )
         androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(16.dp))
-        com.alraad.ui.components.AlRaadPrimaryButton("Open Browser", onClick = onOpenBrowser)
+        com.alraad.ui.components.AlRaadPrimaryButton("افتح المتصفح", onClick = onOpenBrowser)
         androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(8.dp))
-        com.alraad.ui.components.AlRaadSecondaryButton("Open Player", onClick = onOpenPlayer)
+        com.alraad.ui.components.AlRaadSecondaryButton("افتح المشغّل", onClick = onOpenPlayer)
     }
 }
-
-private val Modifier.Companion.height: Unit get() = Unit // placeholder guard — remove if duplicate

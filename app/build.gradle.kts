@@ -40,12 +40,16 @@ android {
 
     buildFeatures {
         compose = true
+        // BuildConfig.VERSION_NAME is shown in the redesigned Settings screen.
+        buildConfig = true
     }
 }
 
 dependencies {
     implementation(projects.core.common)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.coil.compose)
+    implementation(libs.compose.material.icons)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.navigation.compose)

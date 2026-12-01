@@ -1,9 +1,10 @@
 package com.alraad.feature.browser.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,8 +27,11 @@ import com.alraad.feature.browser.sniffer.StreamSniffer
 import com.alraad.feature.browser.sniffer.SubtitleSniffer
 import com.alraad.feature.browser.tabs.BrowserTab
 import com.alraad.feature.browser.tabs.TabManager
+import com.alraad.ui.browser.RedesignedBrowserScreen
+import com.alraad.ui.theme.AlRaadColors
 
 @Suppress("LongParameterList")
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserScreen(
     tabManager: TabManager,
@@ -43,7 +47,7 @@ fun BrowserScreen(
     val tabState by tabManager.state.collectAsState()
     val activeTab = tabState.tabs.firstOrNull { it.id == tabState.activeTabId }
     var isLoading by remember { mutableStateOf(false) }
-    val backgroundColor = MaterialTheme.colorScheme.background
+    val backgroundColor = AlRaadColors.Background
     val applicationContext = LocalContext.current.applicationContext
     val lifecycleOwner = LocalLifecycleOwner.current
     val webViewPool = remember(tabManager, applicationContext) { tabManager.webViewPool(applicationContext) }
@@ -61,6 +65,8 @@ fun BrowserScreen(
             settings,
             webViewPool,
         )
+    val detectedStreams = handlers.detectedStreams.streams
+    var snifferSheetOpen by remember { mutableStateOf(false) }
 
     BrowserTabLifecycle(
         tabManager = tabManager,
@@ -80,25 +86,56 @@ fun BrowserScreen(
         onLoadingChange = { isLoading = it },
     )
 
-    Column(modifier = modifier.fillMaxSize()) {
-        BrowserToolbar(
-            activeTab = activeTab,
-            isLoading = isLoading,
-            handlers = handlers,
-            onNavigate = { url ->
+    // The stream picker opens automatically once a stream is detected (as before),
+    // and can be reopened from the sniffer button in the redesigned toolbar.
+    LaunchedEffect(detectedStreams.isNotEmpty()) {
+        if (detectedStreams.isNotEmpty()) snifferSheetOpen = true
+    }
+
+    // Redesigned chrome around the untouched WebView host: tab lifecycle, back
+    // navigation, sniffer and ad blocking all live in the helpers above.
+    Box(modifier = modifier.fillMaxSize()) {
+        RedesignedBrowserScreen(
+            url = activeTab?.url ?: "",
+            progress = if (isLoading) 0.5f else 1f,
+            canGoBack = activeTab?.let { webViewPool.get(it.id)?.canGoBack() } == true,
+            canGoForward = activeTab?.let { webViewPool.get(it.id)?.canGoForward() } == true,
+            sniffedCount = detectedStreams.size,
+            onBack = { activeTab?.let { webViewPool.get(it.id)?.goBack() } },
+            onForward = { activeTab?.let { webViewPool.get(it.id)?.goForward() } },
+            onReload = { activeTab?.let { webViewPool.get(it.id)?.reload() } },
+            onUrlSubmit = { raw ->
+                val url = normalizeAddress(raw)
                 val id = tabState.activeTabId ?: tabManager.openTab(url).id
                 tabManager.updateTab(id, url = url)
             },
-            onExit = onExit,
+            onOpenSniffer = { snifferSheetOpen = true },
+            onBookmark = { handlers.actions.onBookmark() },
+            webViewContent = {
+                BrowserWebViewHost(
+                    activeTab = activeTab,
+                    environment = browserWebViewEnvironment,
+                    backgroundColor = backgroundColor,
+                    handlers = handlers,
+                    pageTabAssociator = pageTabAssociator,
+                    onLoadingChange = { isLoading = it },
+                )
+            },
         )
-        BrowserWebViewHost(
-            activeTab = activeTab,
-            environment = browserWebViewEnvironment,
-            backgroundColor = backgroundColor,
-            handlers = handlers,
-            pageTabAssociator = pageTabAssociator,
-            onLoadingChange = { isLoading = it },
-        )
+    }
+
+    if (snifferSheetOpen) {
+        ModalBottomSheet(onDismissRequest = { snifferSheetOpen = false }) {
+            DetectedStreamPicker(
+                items = detectedStreams,
+                onPlay = { item ->
+                    snifferSheetOpen = false
+                    handlers.detectedStreams.onPlay(item)
+                },
+                onCopy = handlers.detectedStreams.onCopy,
+                onSave = handlers.detectedStreams.onSave,
+            )
+        }
     }
 }
 
@@ -179,29 +216,6 @@ private fun BrowserWebViewHost(
             onLoadingChange = onLoadingChange,
         )
     }
-}
-
-@Composable
-private fun BrowserToolbar(
-    activeTab: BrowserTab?,
-    isLoading: Boolean,
-    handlers: BrowserHandlers,
-    onNavigate: (String) -> Unit,
-    onExit: () -> Unit,
-) {
-    AddressBar(
-        currentUrl = activeTab?.url ?: "",
-        isLoading = isLoading,
-        onNavigate = onNavigate,
-        onBookmarkClick = handlers.actions.onBookmark,
-        onExitClick = onExit,
-    )
-    DetectedStreamPicker(
-        items = handlers.detectedStreams.streams,
-        onPlay = handlers.detectedStreams.onPlay,
-        onCopy = handlers.detectedStreams.onCopy,
-        onSave = handlers.detectedStreams.onSave,
-    )
 }
 
 @Composable

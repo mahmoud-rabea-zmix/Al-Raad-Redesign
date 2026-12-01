@@ -16,5 +16,5 @@ object AlRaadColors {
     val Success = Color(0xFF22C55E)
     val Error = Color(0xFFEF4444)
     val Scrim = Color(0xB3000000)
-    val RipplePrimary = Color(0x1FFFFF3D) // 12% approx via alpha in code
+    val RipplePrimary = Color(0x1FFF3D2E) // Primary at 12% alpha (0x1F)
 }
