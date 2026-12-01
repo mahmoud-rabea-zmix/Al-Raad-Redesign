@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.alraad.feature.browser.ui
 
 import android.content.ClipData
@@ -332,6 +334,7 @@ private fun StartShortcut(
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun BrowserBottomToolbar(
     url: String,
     canGoBack: Boolean,
