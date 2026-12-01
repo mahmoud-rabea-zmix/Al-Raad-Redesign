@@ -164,6 +164,7 @@ private fun SettingsPlayerSection(
 }
 
 @Composable
+@Suppress("LongMethod")
 private fun SettingsBrowserSection(
     state: SettingsScreenState,
     onToggleAdBlock: (Boolean) -> Unit,
