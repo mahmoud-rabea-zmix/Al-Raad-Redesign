@@ -510,9 +510,11 @@ private fun PlayerSurface(
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 this.player = player
                 playerView = this
-                setControllerVisibilityListener { visibility ->
-                    onControllerVisibilityChanged(visibility == View.VISIBLE)
-                }
+                setControllerVisibilityListener(
+                    PlayerView.ControllerVisibilityListener { visibility ->
+                        onControllerVisibilityChanged(visibility == View.VISIBLE)
+                    },
+                )
             }
         },
         update = { view ->
