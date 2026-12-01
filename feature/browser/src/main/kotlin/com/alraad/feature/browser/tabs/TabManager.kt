@@ -29,9 +29,12 @@ data class TabState(
 class TabManager
     @Inject
     constructor(
-        // Null in unit tests (direct construction): persistence simply no-ops there.
-        @ApplicationContext private val context: Context? = null,
+        @ApplicationContext private val context: Context?,
     ) {
+        // Null in unit tests (direct construction): persistence simply no-ops there.
+        // Not @Inject: Hilt must see exactly one injected constructor.
+        constructor() : this(null)
+
         private val _state = MutableStateFlow(TabState())
 
         @Volatile
