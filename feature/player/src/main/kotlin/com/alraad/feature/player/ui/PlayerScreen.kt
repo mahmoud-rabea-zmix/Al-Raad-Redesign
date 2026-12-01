@@ -80,6 +80,7 @@ import com.alraad.feature.player.impl.switchSource
 
 private val SPEEDS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 private const val SEEK_STEP_MS = 10_000L
+
 // Overlay fade: enter 250ms, exit 150ms (better-motion: exits run shorter than enters).
 private const val CONTROLS_FADE_IN_MS = 250
 private const val CONTROLS_FADE_OUT_MS = 150
