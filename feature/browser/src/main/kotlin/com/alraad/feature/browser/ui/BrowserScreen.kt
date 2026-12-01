@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -258,7 +259,12 @@ private fun SnifferStreamSheet(
     onDismiss: () -> Unit,
 ) {
     if (open) {
-        ModalBottomSheet(onDismissRequest = onDismiss) {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            // Open fully expanded: the default partial state showed only the drag handle
+            // when the picker had nothing to render yet.
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
             DetectedStreamPicker(
                 items = items,
                 onPlay = onPlay,

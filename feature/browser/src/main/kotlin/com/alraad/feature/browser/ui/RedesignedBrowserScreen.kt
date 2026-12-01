@@ -1,5 +1,9 @@
 package com.alraad.feature.browser.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +27,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -43,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -122,6 +129,7 @@ fun RedesignedBrowserScreen(
 
         // Bottom toolbar — new
         BrowserBottomToolbar(
+            url = url,
             canGoBack = canGoBack,
             canGoForward = canGoForward,
             sniffedCount = sniffedCount,
@@ -325,6 +333,7 @@ private fun StartShortcut(
 
 @Composable
 private fun BrowserBottomToolbar(
+    url: String,
     canGoBack: Boolean,
     canGoForward: Boolean,
     sniffedCount: Int,
@@ -358,7 +367,53 @@ private fun BrowserBottomToolbar(
                     )
                 }
             }
-            IconButton(onClick = {}) { Icon(Icons.Default.MoreVert, "القائمة") }
+            BrowserOverflowMenu(url)
         }
     }
+}
+
+/** The three-dot menu: share or copy the current page link. */
+@Composable
+private fun BrowserOverflowMenu(url: String) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    // Sharing and copying only make sense for a real page, not the start page.
+    val canShare = url.isNotBlank() && url != "about:blank"
+    Box {
+        IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, "القائمة") }
+        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            DropdownMenuItem(
+                text = { Text("مشاركة الرابط") },
+                onClick = {
+                    menuExpanded = false
+                    sharePageUrl(context, url)
+                },
+                enabled = canShare,
+            )
+            DropdownMenuItem(
+                text = { Text("نسخ الرابط") },
+                onClick = {
+                    menuExpanded = false
+                    copyPageUrl(context, url)
+                },
+                enabled = canShare,
+            )
+        }
+    }
+}
+
+private fun sharePageUrl(context: Context, url: String) {
+    val sendIntent =
+        Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, url)
+        }
+    val chooser = Intent.createChooser(sendIntent, "مشاركة الرابط")
+    chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(chooser)
+}
+
+private fun copyPageUrl(context: Context, url: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    clipboard.setPrimaryClip(ClipData.newPlainText("رابط الصفحة", url))
 }

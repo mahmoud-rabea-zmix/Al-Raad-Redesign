@@ -1,6 +1,7 @@
 package com.alraad.feature.browser.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,33 +31,22 @@ fun DetectedStreamPicker(
     onSave: (DetectedStreamItem, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (items.isEmpty()) return
+    if (items.isEmpty()) {
+        EmptyStreamPicker(modifier)
+        return
+    }
     val keyboardController = LocalSoftwareKeyboardController.current
     val options = remember(items) { sortDetectedStreamItems(items) }
     var selectedUrl by remember(options.first().sourceTabId, options.first().sourcePageUrl) {
         mutableStateOf(options.first().stream.url)
     }
     val selected = options.firstOrNull { it.stream.url == selectedUrl } ?: options.first()
-    var menuExpanded by remember { mutableStateOf(false) }
     var saveItem by remember { mutableStateOf<DetectedStreamItem?>(null) }
 
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Text("روابط البث المكتشفة: ${options.size}", style = MaterialTheme.typography.labelLarge)
         if (options.size > 1) {
-            androidx.compose.foundation.layout.Box {
-                OutlinedButton(onClick = { menuExpanded = true }) { Text("اختيار رابط البث") }
-                DropdownMenu(menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    options.forEach { item ->
-                        DropdownMenuItem(
-                            text = { Text("${item.stream.format.name} — ${item.stream.url}", maxLines = 1) },
-                            onClick = {
-                                selectedUrl = item.stream.url
-                                menuExpanded = false
-                            },
-                        )
-                    }
-                }
-            }
+            StreamSelector(options) { selectedUrl = it.stream.url }
         }
         Text(selected.stream.url, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -78,5 +68,41 @@ fun DetectedStreamPicker(
             },
             onDismiss = { saveItem = null },
         )
+    }
+}
+
+/** Visible content for the sheet when no stream was detected yet, so it never opens empty. */
+@Composable
+private fun EmptyStreamPicker(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Text("روابط البث المكتشفة: 0", style = MaterialTheme.typography.labelLarge)
+        Text(
+            "لم يتم اكتشاف روابط بث في هذه الصفحة بعد. شغّل الفيديو وسيظهر الرابط هنا.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+/** Dropdown to switch between several detected streams. */
+@Composable
+private fun StreamSelector(
+    options: List<DetectedStreamItem>,
+    onSelect: (DetectedStreamItem) -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { menuExpanded = true }) { Text("اختيار رابط البث") }
+        DropdownMenu(menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            options.forEach { item ->
+                DropdownMenuItem(
+                    text = { Text("${item.stream.format.name} — ${item.stream.url}", maxLines = 1) },
+                    onClick = {
+                        onSelect(item)
+                        menuExpanded = false
+                    },
+                )
+            }
+        }
     }
 }
