@@ -4,31 +4,39 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.googlefonts.Font
+import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.compose.ui.unit.sp
+import com.alraad.app.R
 
-// TODO(fonts): the redesigned typography wants Cairo (headings), Tajawal (body) and
-// Inter (labels). The six TTFs are ready but could not be uploaded through the
-// GitHub connector (it corrupts binary files: a 74-byte test came back as 116 bytes),
-// so res/font/ is still empty and this file temporarily falls back to system fonts
-// to keep the build green. To restore the intended fonts:
-//   1. Copy these files into app/src/main/res/font/ (names matter):
-//        cairo_bold.ttf        (Cairo Bold 700)
-//        cairo_semibold.ttf    (Cairo SemiBold 600)
-//        tajawal_regular.ttf   (Tajawal Regular 400)
-//        tajawal_medium.ttf    (Tajawal Medium 500)
-//        tajawal_bold.ttf      (Tajawal Bold 700)
-//        inter_medium.ttf      (Inter Medium 500)
-//      (Cairo/Inter: static instances from Google Fonts; Tajawal: google/fonts repo.)
-//   2. Replace the three FontFamily.Default values below with:
-//        CairoFamily   = FontFamily(Font(R.font.cairo_bold, Bold), Font(R.font.cairo_semibold, SemiBold))
-//        TajawalFamily = FontFamily(Font(R.font.tajawal_regular, Normal), Font(R.font.tajawal_medium, Medium),
-//                                   Font(R.font.tajawal_bold, Bold))
-//        InterFamily   = FontFamily(Font(R.font.inter_medium, Medium))
-//   3. Re-run ./gradlew assembleDebug.
+// Downloadable Fonts (Google Fonts provider): Cairo (headings), Tajawal (body)
+// and Inter (labels) are downloaded on demand instead of being bundled as TTFs,
+// so no binary font files need to be committed. The provider certificates live
+// in res/values/font_certs.xml. All three families have been on Google Fonts
+// for years, so they are available through the provider. On first launch (or
+// offline / without Play Services) text falls back to the system font until
+// the download completes; no local TTF fallback exists yet.
 
-val CairoFamily = FontFamily.Default
-val TajawalFamily = FontFamily.Default
-val InterFamily = FontFamily.Default
+private val googleFontProvider = GoogleFont.Provider(
+    providerAuthority = "com.google.android.gms.fonts",
+    providerPackage = "com.google.android.gms",
+    certificates = R.array.com_google_android_gms_fonts_certs,
+)
+
+val CairoFamily = FontFamily(
+    Font(googleFont = GoogleFont("Cairo"), fontProvider = googleFontProvider, weight = FontWeight.Bold),
+    Font(googleFont = GoogleFont("Cairo"), fontProvider = googleFontProvider, weight = FontWeight.SemiBold),
+)
+
+val TajawalFamily = FontFamily(
+    Font(googleFont = GoogleFont("Tajawal"), fontProvider = googleFontProvider, weight = FontWeight.Normal),
+    Font(googleFont = GoogleFont("Tajawal"), fontProvider = googleFontProvider, weight = FontWeight.Medium),
+    Font(googleFont = GoogleFont("Tajawal"), fontProvider = googleFontProvider, weight = FontWeight.Bold),
+)
+
+val InterFamily = FontFamily(
+    Font(googleFont = GoogleFont("Inter"), fontProvider = googleFontProvider, weight = FontWeight.Medium),
+)
 
 val AlRaadTypography = Typography(
     displayLarge = TextStyle(
