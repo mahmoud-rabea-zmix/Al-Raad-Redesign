@@ -51,7 +51,12 @@ import com.alraad.ui.theme.AlRaadColors
 import com.alraad.ui.theme.AlRaadShapes
 import kotlinx.coroutines.delay
 
-data class StreamOption(val id: String, val label: String, val quality: String, val isDrm: Boolean)
+data class StreamOption(
+    val id: String,
+    val label: String,
+    val quality: String,
+    val isDrm: Boolean,
+)
 
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,7 +86,10 @@ fun RedesignedPlayerScreen(
 
     // Auto-hide controls after 3s
     LaunchedEffect(controlsVisible, isPlaying) {
-        if (controlsVisible && isPlaying) { delay(3000); controlsVisible = false }
+        if (controlsVisible && isPlaying) {
+            delay(3000)
+            controlsVisible = false
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black).clickable { controlsVisible = !controlsVisible }) {
@@ -99,8 +107,11 @@ fun RedesignedPlayerScreen(
         AnimatedVisibility(visible = controlsVisible, enter = fadeIn(), exit = fadeOut()) {
             Column {
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(120.dp)
-                        .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(120.dp)
+                            .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))),
                 )
                 Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
@@ -124,8 +135,10 @@ fun RedesignedPlayerScreen(
                     modifier = Modifier.size(64.dp).clip(CircleShape).background(AlRaadColors.Primary),
                 ) {
                     Icon(
-                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, null,
-                        tint = Color.White, modifier = Modifier.size(36.dp),
+                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        null,
+                        tint = Color.White,
+                        modifier = Modifier.size(36.dp),
                     )
                 }
                 IconButton(
@@ -139,26 +152,32 @@ fun RedesignedPlayerScreen(
 
         // Bottom controls
         AnimatedVisibility(
-            visible = controlsVisible, enter = fadeIn(), exit = fadeOut(),
+            visible = controlsVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
-                    .padding(16.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
+                        .padding(16.dp),
             ) {
                 // Seek bar — 4dp track, Gold thumb
                 var sliderPos by remember(positionMs) { mutableStateOf(positionMs.toFloat()) }
                 Slider(
-                    value = sliderPos, onValueChange = { sliderPos = it },
+                    value = sliderPos,
+                    onValueChange = { sliderPos = it },
                     onValueChangeFinished = { onSeekTo(sliderPos.toLong()) },
                     valueRange = 0f..(durationMs.coerceAtLeast(1).toFloat()),
-                    colors = SliderDefaults.colors(
-                        thumbColor = AlRaadColors.AccentGold,
-                        activeTrackColor = AlRaadColors.Primary,
-                        inactiveTrackColor = Color(0xFF3A444F),
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                    colors =
+                        SliderDefaults.colors(
+                            thumbColor = AlRaadColors.AccentGold,
+                            activeTrackColor = AlRaadColors.Primary,
+                            inactiveTrackColor = Color(0xFF3A444F),
+                        ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(formatTime(sliderPos.toLong()), color = Color.White, style = MaterialTheme.typography.labelSmall)
@@ -175,11 +194,13 @@ fun RedesignedPlayerScreen(
                         label = { Text("${speed}x") },
                     )
                     AssistChip(
-                        onClick = { showPicker = true }, label = { Text("الجودة") },
+                        onClick = { showPicker = true },
+                        label = { Text("الجودة") },
                         leadingIcon = { Icon(Icons.Default.Tune, null, modifier = Modifier.size(16.dp)) },
                     )
                     AssistChip(
-                        onClick = onToggleFullscreen, label = { Text("ملء الشاشة") },
+                        onClick = onToggleFullscreen,
+                        label = { Text("ملء الشاشة") },
                         leadingIcon = { Icon(Icons.Default.Fullscreen, null, modifier = Modifier.size(16.dp)) },
                     )
                 }
@@ -200,7 +221,11 @@ fun RedesignedPlayerScreen(
                                     Icon(Icons.Default.Check, null, tint = AlRaadColors.Primary)
                                 }
                             },
-                            modifier = Modifier.clip(AlRaadShapes.Card).clickable { onSelectStream(s); showPicker = false }
+                            modifier =
+                                Modifier.clip(AlRaadShapes.Card).clickable {
+                                    onSelectStream(s)
+                                    showPicker = false
+                                },
                         )
                     }
                     Spacer(modifier = Modifier.height(24.dp))

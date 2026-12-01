@@ -20,8 +20,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -62,7 +62,7 @@ fun RedesignedBrowserScreen(
     onUrlSubmit: (String) -> Unit,
     onOpenSniffer: () -> Unit,
     onBookmark: () -> Unit = {},
-    webViewContent: @Composable () -> Unit // existing WebView goes here, unchanged
+    webViewContent: @Composable () -> Unit, // existing WebView goes here, unchanged
 ) {
     var urlText by remember(url) { mutableStateOf(url) }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -74,23 +74,35 @@ fun RedesignedBrowserScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
-                modifier = Modifier.weight(1f).height(48.dp).clip(AlRaadShapes.Pill)
-                    .background(AlRaadColors.SurfaceElevated).padding(horizontal = 12.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(AlRaadShapes.Pill)
+                        .background(AlRaadColors.SurfaceElevated)
+                        .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 TextField(
-                    value = urlText, onValueChange = { urlText = it }, singleLine = true,
+                    value = urlText,
+                    onValueChange = { urlText = it },
+                    singleLine = true,
                     placeholder = { Text("ابحث أو أدخل الرابط") },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                    ),
+                    colors =
+                        TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                        ),
                     leadingIcon = { Icon(Icons.Default.Lock, null, tint = AlRaadColors.Success, modifier = Modifier.size(16.dp)) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { keyboardController?.hide(); onUrlSubmit(urlText) }),
+                    keyboardActions =
+                        KeyboardActions(onGo = {
+                            keyboardController?.hide()
+                            onUrlSubmit(urlText)
+                        }),
                 )
             }
             IconButton(onClick = { onUrlSubmit(urlText) }) { Icon(Icons.Default.ArrowForward, null, tint = AlRaadColors.Primary) }
@@ -130,7 +142,8 @@ fun RedesignedBrowserScreen(
                 }) {
                     IconButton(onClick = onOpenSniffer) {
                         Icon(
-                            Icons.Default.Radar, "الملتقِط",
+                            Icons.Default.Radar,
+                            "الملتقِط",
                             tint = if (sniffedCount > 0) AlRaadColors.AccentGold else LocalContentColor.current,
                         )
                     }

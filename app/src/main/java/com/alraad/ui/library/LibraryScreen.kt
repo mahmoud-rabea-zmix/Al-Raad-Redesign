@@ -34,24 +34,30 @@ import com.alraad.ui.components.AlRaadPrimaryButton
 import com.alraad.ui.components.PosterCard
 import com.alraad.ui.theme.AlRaadColors
 
-data class LibraryItem(val id: String, val title: String, val meta: String, val posterUrl: String? = null)
+data class LibraryItem(
+    val id: String,
+    val title: String,
+    val meta: String,
+    val posterUrl: String? = null,
+)
 
 @Composable
 fun RedesignedLibraryScreen(
     items: List<LibraryItem>,
     onItemClick: (LibraryItem) -> Unit,
     onOpenBrowser: () -> Unit,
-    onSearch: () -> Unit
+    onSearch: () -> Unit,
 ) {
     var filter by remember { mutableStateOf("All") }
     // Filter keys stay English (they are matched against stream meta); labels are Arabic.
-    val filters = listOf(
-        "All" to "الكل",
-        "Movies" to "الأفلام",
-        "Series" to "المسلسلات",
-        "Downloads" to "التنزيلات",
-        "History" to "السجل",
-    )
+    val filters =
+        listOf(
+            "All" to "الكل",
+            "Movies" to "الأفلام",
+            "Series" to "المسلسلات",
+            "Downloads" to "التنزيلات",
+            "History" to "السجل",
+        )
     val filtered = if (filter == "All") items else items.filter { it.meta.contains(filter, ignoreCase = true) }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
@@ -59,7 +65,9 @@ fun RedesignedLibraryScreen(
         Spacer(modifier = Modifier.height(12.dp))
         // Search pill
         OutlinedButton(onClick = onSearch, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(999.dp)) {
-            Icon(Icons.Default.Search, null); Spacer(modifier = Modifier.width(8.dp)); Text("ابحث في المكتبة")
+            Icon(Icons.Default.Search, null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("ابحث في المكتبة")
         }
         Spacer(modifier = Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -77,8 +77,10 @@ fun RedesignedHomeScreen(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(
-                        Icons.Default.MovieFilter, null,
-                        tint = AlRaadColors.TextSecondary, modifier = Modifier.size(72.dp),
+                        Icons.Default.MovieFilter,
+                        null,
+                        tint = AlRaadColors.TextSecondary,
+                        modifier = Modifier.size(72.dp),
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text("لا توجد مقاطع محفوظة بعد", style = MaterialTheme.typography.titleLarge)

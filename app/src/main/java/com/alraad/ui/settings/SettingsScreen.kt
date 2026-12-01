@@ -49,13 +49,18 @@ fun RedesignedSettingsScreen(
         item {
             SettingsSection(title = "المظهر") {
                 SettingsSwitchRow(
-                    icon = Icons.Default.DarkMode, title = "الوضع الداكن",
-                    subtitle = "داكن دائمًا — نمط الرعد", checked = true, onChecked = {},
+                    icon = Icons.Default.DarkMode,
+                    title = "الوضع الداكن",
+                    subtitle = "داكن دائمًا — نمط الرعد",
+                    checked = true,
+                    onChecked = {},
                 )
                 SettingsSwitchRow(
-                    icon = Icons.Default.Language, title = "العربية",
+                    icon = Icons.Default.Language,
+                    title = "العربية",
                     subtitle = if (isArabic) "الحالية: العربية" else "الحالية: الإنجليزية",
-                    checked = isArabic, onChecked = onToggleLanguage,
+                    checked = isArabic,
+                    onChecked = onToggleLanguage,
                 )
             }
         }
@@ -70,14 +75,18 @@ fun RedesignedSettingsScreen(
             SettingsSection(title = "المتصفح") {
                 // Bilingual title: the UI test asserts the "Ad blocking" wording.
                 SettingsSwitchRow(
-                    icon = Icons.Default.Block, title = "حظر الإعلانات / Ad blocking",
+                    icon = Icons.Default.Block,
+                    title = "حظر الإعلانات / Ad blocking",
                     subtitle = if (adBlockEnabled) "الحظر مفعّل" else "الحظر متوقف",
-                    checked = adBlockEnabled, onChecked = onToggleAdBlock,
+                    checked = adBlockEnabled,
+                    onChecked = onToggleAdBlock,
                 )
                 SettingsSwitchRow(
-                    icon = Icons.Default.Code, title = "جافا سكريبت",
+                    icon = Icons.Default.Code,
+                    title = "جافا سكريبت",
                     subtitle = if (javaScriptEnabled) "مفعّلة" else "متوقفة",
-                    checked = javaScriptEnabled, onChecked = onToggleJavaScript,
+                    checked = javaScriptEnabled,
+                    onChecked = onToggleJavaScript,
                 )
                 SettingsRow(icon = Icons.Default.Language, title = "وكيل المستخدم", subtitle = "جوال")
                 SettingsRow(icon = Icons.Default.Delete, title = "مسح الذاكرة المؤقتة", subtitle = "تحرير مساحة")
@@ -86,8 +95,10 @@ fun RedesignedSettingsScreen(
         item {
             SettingsSection(title = "الدعم") {
                 SettingsRow(
-                    icon = Icons.Default.BugReport, title = "التشخيص",
-                    subtitle = "السجلات، الجهاز، الإصدار", onClick = onOpenDiagnostics,
+                    icon = Icons.Default.BugReport,
+                    title = "التشخيص",
+                    subtitle = "السجلات، الجهاز، الإصدار",
+                    onClick = onOpenDiagnostics,
                 )
                 SettingsRow(icon = Icons.Default.Info, title = "عن الرعد", subtitle = "الإصدار $versionName")
             }
@@ -96,7 +107,10 @@ fun RedesignedSettingsScreen(
 }
 
 @Composable
-private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun SettingsSection(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column {
         Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
         AlRaadCard(onClick = {}) { Column(modifier = Modifier.padding(4.dp)) { content() } }
@@ -104,24 +118,43 @@ private fun SettingsSection(title: String, content: @Composable ColumnScope.() -
 }
 
 @Composable
-private fun SettingsRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit = {}) {
-    ListItem(headlineContent = { Text(title) }, supportingContent = { Text(subtitle, color = AlRaadColors.TextSecondary) },
+private fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit = {},
+) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(subtitle, color = AlRaadColors.TextSecondary) },
         leadingContent = { Icon(icon, null, tint = AlRaadColors.Primary) },
         trailingContent = { Icon(Icons.Default.ChevronRight, null) }, // auto-mirrors in RTL
-        modifier = Modifier.clickable { onClick() })
+        modifier = Modifier.clickable { onClick() },
+    )
 }
 
 @Composable
-private fun SettingsSwitchRow(icon: ImageVector, title: String, subtitle: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    ListItem(headlineContent = { Text(title) }, supportingContent = { Text(subtitle, color = AlRaadColors.TextSecondary) },
+private fun SettingsSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChecked: (Boolean) -> Unit,
+) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(subtitle, color = AlRaadColors.TextSecondary) },
         leadingContent = { Icon(icon, null, tint = AlRaadColors.Primary) },
         trailingContent = {
             Switch(
-                checked = checked, onCheckedChange = onChecked,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                    checkedTrackColor = AlRaadColors.Primary,
-                ),
+                checked = checked,
+                onCheckedChange = onChecked,
+                colors =
+                    SwitchDefaults.colors(
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                        checkedTrackColor = AlRaadColors.Primary,
+                    ),
             )
-        })
+        },
+    )
 }

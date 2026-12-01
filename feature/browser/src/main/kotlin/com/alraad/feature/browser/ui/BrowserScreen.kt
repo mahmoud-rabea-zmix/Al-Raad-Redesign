@@ -174,7 +174,11 @@ private fun BrowserTabLifecycle(
         }
     }
     LaunchedEffect(Unit) {
-        if (tabManager.state.value.tabs.isEmpty()) tabManager.openTab(settings.homepageUrl)
+        if (tabManager.state.value.tabs
+                .isEmpty()
+        ) {
+            tabManager.openTab(settings.homepageUrl)
+        }
     }
 }
 

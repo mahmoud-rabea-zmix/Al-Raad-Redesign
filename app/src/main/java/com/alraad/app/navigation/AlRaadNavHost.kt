@@ -52,7 +52,11 @@ import com.alraad.ui.library.RedesignedLibraryScreen
 import com.alraad.ui.settings.RedesignedSettingsScreen
 import com.alraad.ui.theme.AlRaadColors
 
-private data class Section(val route: String, val label: String, val icon: ImageVector)
+private data class Section(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+)
 
 private val SECTIONS =
     listOf(
@@ -97,13 +101,14 @@ fun AlRaadNavHost(
                             },
                             icon = { Icon(section.icon, contentDescription = section.label) },
                             label = { Text(section.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color.White,
-                                selectedTextColor = Color.White,
-                                unselectedIconColor = AlRaadColors.TextSecondary,
-                                unselectedTextColor = AlRaadColors.TextSecondary,
-                                indicatorColor = AlRaadColors.Primary,
-                            ),
+                            colors =
+                                NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Color.White,
+                                    selectedTextColor = Color.White,
+                                    unselectedIconColor = AlRaadColors.TextSecondary,
+                                    unselectedTextColor = AlRaadColors.TextSecondary,
+                                    indicatorColor = AlRaadColors.Primary,
+                                ),
                         )
                     }
                 }
@@ -131,15 +136,17 @@ private fun NavGraphBuilder.homeDestination(navController: NavHostController) {
         val playerViewModel: PlayerViewModel = hiltViewModel()
         val streams by libraryViewModel.streams.collectAsState()
         RedesignedHomeScreen(
-            items = streams.map { saved ->
-                LibraryItem(
-                    id = saved.id.toString(),
-                    title = saved.title,
-                    meta = saved.stream.format.name + " • " +
-                        (saved.sourcePageUrl?.let { Uri.parse(it).host } ?: saved.stream.url),
-                    posterUrl = saved.thumbnailUrl,
-                )
-            },
+            items =
+                streams.map { saved ->
+                    LibraryItem(
+                        id = saved.id.toString(),
+                        title = saved.title,
+                        meta =
+                            saved.stream.format.name + " • " +
+                                (saved.sourcePageUrl?.let { Uri.parse(it).host } ?: saved.stream.url),
+                        posterUrl = saved.thumbnailUrl,
+                    )
+                },
             onItemClick = { item ->
                 streams.firstOrNull { it.id.toString() == item.id }?.let { saved ->
                     playerViewModel.controller.play(saved.stream)
@@ -195,15 +202,17 @@ private fun NavGraphBuilder.libraryDestination(navController: NavHostController)
         val playerViewModel: PlayerViewModel = hiltViewModel()
         val streams by libraryViewModel.streams.collectAsState()
         RedesignedLibraryScreen(
-            items = streams.map { saved ->
-                LibraryItem(
-                    id = saved.id.toString(),
-                    title = saved.title,
-                    meta = saved.stream.format.name + " • " +
-                        (saved.sourcePageUrl?.let { Uri.parse(it).host } ?: saved.stream.url),
-                    posterUrl = saved.thumbnailUrl,
-                )
-            },
+            items =
+                streams.map { saved ->
+                    LibraryItem(
+                        id = saved.id.toString(),
+                        title = saved.title,
+                        meta =
+                            saved.stream.format.name + " • " +
+                                (saved.sourcePageUrl?.let { Uri.parse(it).host } ?: saved.stream.url),
+                        posterUrl = saved.thumbnailUrl,
+                    )
+                },
             onItemClick = { item ->
                 streams.firstOrNull { it.id.toString() == item.id }?.let { saved ->
                     playerViewModel.controller.play(saved.stream)
@@ -296,7 +305,11 @@ private fun NavGraphBuilder.settingsDestination(
                             "تعذر التصدير، تم النسخ بدلًا منه / Export failed, copied instead"
                         ExportResult.FAILED -> "تعذر التصدير / Export failed"
                     }
-                message?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
+                message?.let {
+                    android.widget.Toast
+                        .makeText(context, it, android.widget.Toast.LENGTH_SHORT)
+                        .show()
+                }
             },
             onCopy = { text ->
                 val message =
@@ -305,7 +318,9 @@ private fun NavGraphBuilder.settingsDestination(
                         CopyResult.EMPTY -> "لا يوجد ما يُنسخ / Nothing to copy"
                         CopyResult.FAILED -> "تعذر النسخ / Copy failed"
                     }
-                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast
+                    .makeText(context, message, android.widget.Toast.LENGTH_SHORT)
+                    .show()
             },
         )
     }
