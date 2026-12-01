@@ -6,8 +6,14 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.provider.OpenableColumns
+import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -17,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AspectRatio
@@ -44,7 +51,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -58,9 +67,12 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TrackSelectionDialogBuilder
 import com.alraad.core.common.contracts.PlaybackRequest
+import com.alraad.core.designsystem.theme.AlRaadColors
+import com.alraad.core.designsystem.theme.AlRaadShapes
 import com.alraad.feature.player.impl.Media3PlayerController
 import com.alraad.feature.player.impl.externalSubtitleTrack
 import com.alraad.feature.player.impl.isActiveRequest
@@ -68,6 +80,9 @@ import com.alraad.feature.player.impl.switchSource
 
 private val SPEEDS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 private const val SEEK_STEP_MS = 10_000L
+// Overlay fade: enter 250ms, exit 150ms (better-motion: exits run shorter than enters).
+private const val CONTROLS_FADE_IN_MS = 250
+private const val CONTROLS_FADE_OUT_MS = 150
 
 /**
  * Double-tap seek target. Media3 reports C.TIME_UNSET for unknown duration, so the
@@ -109,29 +124,23 @@ fun PlayerScreen(
     FullscreenOrientationEffect(fullscreen)
     PauseOnStopEffect(controller)
     var fillScreen by rememberFillScreenState()
+    // The custom overlay follows the Media3 controller: visible and hidden together,
+    // so the subtitle/quality rows never stay on screen alone.
+    val controllerVisible = remember { mutableStateOf(true) }
 
-    DisposableEffect(playbackRequest) {
-        controller.play(playbackRequest)
-        player = controller.currentPlayer()
-        onDispose {
-            // A source switch (T5) or external subtitle attach swaps the request while
-            // the controller's own rebuild already preserved playback; releasing here
-            // would destroy that fresh player. Release only when truly leaving.
-            if (controller.isActiveRequest(playbackRequest)) {
-                controller.release()
-                player = null
-            }
-        }
-    }
+    PlayRequestEffect(controller, playbackRequest) { player = it }
 
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
-        PlayerSurface(player = player, gestures = gestures, isRtl = isRtl, speed = speed, fillScreen = fillScreen)
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(8.dp).align(Alignment.TopEnd),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        PlayerSurface(player = player, gestures = gestures, isRtl = isRtl, speed = speed, fillScreen = fillScreen) {
+            controllerVisible.value = it
+        }
+        AnimatedVisibility(
+            visible = controllerVisible.value,
+            enter = fadeIn(animationSpec = tween(CONTROLS_FADE_IN_MS, easing = FastOutSlowInEasing)),
+            exit = fadeOut(animationSpec = tween(CONTROLS_FADE_OUT_MS, easing = FastOutSlowInEasing)),
+            modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            PlayerControlsRow(
+            PlayerOverlayContent(
                 controller = controller,
                 display =
                     DisplayControls(
@@ -160,6 +169,64 @@ fun PlayerScreen(
             )
         }
         playbackError?.let { PlaybackErrorOverlay(message = it, isRtl = isRtl) }
+    }
+}
+
+/** Starts playback for the request and releases the player only when truly leaving. */
+@Composable
+private fun PlayRequestEffect(
+    controller: Media3PlayerController,
+    playbackRequest: PlaybackRequest,
+    onPlayerChanged: (Player?) -> Unit,
+) {
+    DisposableEffect(playbackRequest) {
+        controller.play(playbackRequest)
+        onPlayerChanged(controller.currentPlayer())
+        onDispose {
+            // A source switch (T5) or external subtitle attach swaps the request while
+            // the controller's own rebuild already preserved playback; releasing here
+            // would destroy that fresh player. Release only when truly leaving.
+            if (controller.isActiveRequest(playbackRequest)) {
+                controller.release()
+                onPlayerChanged(null)
+            }
+        }
+    }
+}
+
+/** Top overlay: scrim plus the display/subtitle/quality rows, fading with the controller. */
+@Composable
+private fun PlayerOverlayContent(
+    controller: Media3PlayerController,
+    display: DisplayControls,
+    onEnterPip: () -> Unit,
+    player: Player?,
+    subtitles: SubtitleControls,
+    menus: PlaybackMenus,
+) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        // Top scrim so the white controls stay readable over bright video.
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .background(Brush.verticalGradient(listOf(AlRaadColors.Scrim, Color.Transparent))),
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            PlayerControlsRow(
+                controller = controller,
+                display = display,
+                onEnterPip = onEnterPip,
+                player = player,
+                subtitles = subtitles,
+                menus = menus,
+            )
+        }
     }
 }
 
@@ -197,7 +264,12 @@ private fun SpeedMenu(
                 softWrap = false,
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = AlRaadColors.SurfaceElevated,
+            shape = AlRaadShapes.Card,
+        ) {
             SPEEDS.forEach { option ->
                 DropdownMenuItem(
                     text = { Text("${option}x") },
@@ -206,7 +278,9 @@ private fun SpeedMenu(
                         open = false
                     },
                     trailingIcon = {
-                        if (option == speed) Icon(Icons.Default.Check, contentDescription = null)
+                        if (option == speed) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = AlRaadColors.Primary)
+                        }
                     },
                 )
             }
@@ -299,7 +373,7 @@ private fun PlayerDisplayControlsRow(
             Icon(
                 if (display.fullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
                 contentDescription = if (display.fullscreen) "Exit fullscreen" else "Fullscreen",
-                tint = Color.White,
+                tint = if (display.fullscreen) AlRaadColors.Primary else Color.White,
             )
         }
         IconButton(onClick = onEnterPip) {
@@ -309,7 +383,7 @@ private fun PlayerDisplayControlsRow(
             Icon(
                 if (display.fillScreen) Icons.Default.FitScreen else Icons.Default.AspectRatio,
                 contentDescription = if (display.fillScreen) "Fit video inside screen" else "Fill screen",
-                tint = Color.White,
+                tint = if (display.fillScreen) AlRaadColors.Primary else Color.White,
             )
         }
         SpeedMenu(speed = menus.speed, onSelect = menus.onSelectSpeed)
@@ -358,6 +432,7 @@ private fun QualityMenuButton(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
 ) {
+    var selectedQuality by remember { mutableStateOf<Int?>(null) }
     Box {
         TextButton(onClick = { onExpandedChange(true) }) {
             Text(
@@ -368,13 +443,24 @@ private fun QualityMenuButton(
                 softWrap = false,
             )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+            containerColor = AlRaadColors.SurfaceElevated,
+            shape = AlRaadShapes.Card,
+        ) {
             QUALITY_OPTIONS.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(option?.let { "${it}p" } ?: "Auto") },
                     onClick = {
                         onExpandedChange(false)
+                        selectedQuality = option
                         controller.setQuality(option?.let { Media3PlayerController.QualityLimit(it) })
+                    },
+                    trailingIcon = {
+                        if (option == selectedQuality) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = AlRaadColors.Primary)
+                        }
                     },
                 )
             }
@@ -389,6 +475,7 @@ private fun PlayerSurface(
     isRtl: Boolean,
     speed: Float,
     fillScreen: Boolean,
+    onControllerVisibilityChanged: (Boolean) -> Unit,
 ) {
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
     KeepScreenOnWhilePlaying(player, playerView)
@@ -422,15 +509,29 @@ private fun PlayerSurface(
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 this.player = player
                 playerView = this
+                setControllerVisibilityListener { visibility ->
+                    onControllerVisibilityChanged(visibility == View.VISIBLE)
+                }
             }
         },
         update = { view ->
             if (view.player !== player) view.player = player
             view.resizeMode =
                 if (fillScreen) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+            styleTimeBar(view)
             player?.setPlaybackSpeed(speed)
         },
     )
+}
+
+/** AlRaad tint for the Media3 seek bar: Primary played, Gold scrubber. A missing bar is a no-op. */
+private fun styleTimeBar(view: PlayerView) {
+    view.findViewById<DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)?.apply {
+        setPlayedColor(AlRaadColors.Primary.toArgb())
+        setScrubberColor(AlRaadColors.AccentGold.toArgb())
+        setBufferedColor(AlRaadColors.Border.toArgb())
+        setUnplayedColor(Color(0xFF3A444F).toArgb())
+    }
 }
 
 /** True while the player is meant to be showing video: playing, or waiting for data to play. */
