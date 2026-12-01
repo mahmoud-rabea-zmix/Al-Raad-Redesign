@@ -34,7 +34,7 @@ private const val MAX_SUBTITLES_PER_TAB = 100
 /** A new tap burst after this long quiet counts as a new capture session. */
 private const val SESSION_QUIET_MS = 2_000L
 
-@Suppress("LongParameterList") // Hilt-injected collaborators; grouping would obscure the graph
+@Suppress("LongParameterList", "TooManyFunctions") // Hilt-injected collaborators; grouping would obscure the graph
 @HiltViewModel
 class BrowserViewModel
     @Inject
