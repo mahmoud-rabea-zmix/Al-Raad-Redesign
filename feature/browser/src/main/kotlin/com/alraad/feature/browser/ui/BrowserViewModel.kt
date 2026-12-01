@@ -16,6 +16,7 @@ import com.alraad.core.common.contracts.SubtitleTrack
 import com.alraad.feature.browser.actions.StreamActions
 import com.alraad.feature.browser.sniffer.StreamObservationListener
 import com.alraad.feature.browser.sniffer.SubtitleSniffer
+import com.alraad.feature.browser.sniffer.normalizeStreamUrl
 import com.alraad.feature.browser.tabs.TabManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -29,6 +30,9 @@ import kotlinx.coroutines.launch
 private const val MAX_STREAMS_PER_TAB = 100
 private const val MAX_PAGE_URLS_PER_TAB = 12
 private const val MAX_SUBTITLES_PER_TAB = 100
+
+/** A new tap burst after this long quiet counts as a new capture session. */
+private const val SESSION_QUIET_MS = 2_000L
 
 @Suppress("LongParameterList") // Hilt-injected collaborators; grouping would obscure the graph
 @HiltViewModel
@@ -54,10 +58,18 @@ class BrowserViewModel
             kotlinx.coroutines.flow.MutableStateFlow<Map<String, List<DetectedStreamItem>>>(emptyMap())
         private val currentPageUrlsByTab =
             kotlinx.coroutines.flow.MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+        /** The picker and the toolbar badge show only the latest capture session per tab. */
         val detectedStreams: StateFlow<List<DetectedStreamItem>> =
             kotlinx.coroutines.flow.combine(tabManager.state, streamsByTab) { tabState, byTab ->
-                tabState.activeTabId?.let { byTab[it] }.orEmpty()
+                val list = tabState.activeTabId?.let { byTab[it] }.orEmpty()
+                val latestSession = list.maxOfOrNull { it.sessionId } ?: return@combine emptyList()
+                list.filter { it.sessionId == latestSession }
             }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+        /** Capture sessions, one per top-level navigation or tap burst, per tab. */
+        private val sessionLock = Any()
+        private val sessionIdsByTab = mutableMapOf<String, Long>()
+        private val lastObservationAtByTab = mutableMapOf<String, Long>()
 
         /** Subtitle tracks are isolated by the same source tab/page as detected streams. */
         private val subtitlesByTab =
@@ -112,16 +124,80 @@ class BrowserViewModel
                     val knownTab = tabManager.state.value.tabs.any { it.id == sourceTabId }
                     val onCurrentPage = sourcePage in currentPageUrlsByTab.value[sourceTabId].orEmpty()
                     if (!knownTab || !onCurrentPage) return
-                    val item = DetectedStreamItem(stream, sourcePage, sourceTabId)
+                    val now = System.currentTimeMillis()
+                    val sessionId = sessionForObservation(sourceTabId, now)
+                    val pageTitle =
+                        tabManager.state.value.tabs.firstOrNull { it.id == sourceTabId }?.title.orEmpty()
+                    val existing = streamsByTab.value[sourceTabId].orEmpty()
+                    val normalized = normalizeStreamUrl(stream.url)
+                    val existingIndex = existing.indexOfFirst { normalizeStreamUrl(it.stream.url) == normalized }
+                    val title =
+                        if (existingIndex >= 0) {
+                            // Re-observation of a known link keeps its title and position.
+                            existing[existingIndex].title
+                        } else {
+                            streamTitle(pageTitle, stream, existing.size)
+                        }
+                    val item =
+                        DetectedStreamItem(
+                            stream = stream,
+                            sourcePageUrl = sourcePage,
+                            sourceTabId = sourceTabId,
+                            title = title,
+                            detectedAt = now,
+                            sessionId = sessionId,
+                        )
                     streamsByTab.update { current ->
-                        val existing = current[sourceTabId].orEmpty()
-                        val index = existing.indexOfFirst { it.stream.url == stream.url }
+                        val previous = current[sourceTabId].orEmpty()
+                        val index = previous.indexOfFirst { normalizeStreamUrl(it.stream.url) == normalized }
                         val updated =
-                            if (index >= 0) existing.toMutableList().apply { set(index, item) } else existing + item
+                            if (index >= 0) {
+                                val old = previous[index]
+                                previous.toMutableList().apply {
+                                    set(index, item.copy(title = old.title, detectedAt = old.detectedAt))
+                                }
+                            } else {
+                                previous + item
+                            }
                         current + (sourceTabId to updated.takeLast(MAX_STREAMS_PER_TAB))
                     }
                 }
             }
+
+        /** Session for this observation: the tab's current session, or a new one after a quiet gap. */
+        private fun sessionForObservation(
+            tabId: String,
+            now: Long,
+        ): Long {
+            synchronized(sessionLock) {
+                val last = lastObservationAtByTab[tabId]
+                val current = sessionIdsByTab.getOrPut(tabId) { 0L }
+                val next = if (last != null && now - last > SESSION_QUIET_MS) current + 1 else current
+                sessionIdsByTab[tabId] = next
+                lastObservationAtByTab[tabId] = now
+                return next
+            }
+        }
+
+        /**
+         * Distinctive title for a new link: the page title when known (numbered past
+         * the first link on the page), else host + file name from the URL itself.
+         */
+        private fun streamTitle(
+            pageTitle: String,
+            stream: StreamUrl,
+            siblingCount: Int,
+        ): String {
+            val base = pageTitle.trim().ifBlank { urlDerivedTitle(stream.url) }
+            return if (siblingCount <= 0) base else "$base ${siblingCount + 1}"
+        }
+
+        private fun urlDerivedTitle(url: String): String {
+            val host = runCatching { java.net.URI(url).host }.getOrNull().orEmpty()
+            val segment =
+                url.substringBefore('?').substringBefore('#').substringAfterLast('/').ifBlank { "بث" }
+            return if (host.isNotEmpty()) "$host/$segment" else segment
+        }
 
         init {
             sniffer.registerObservationListener(streamObservationListener)
@@ -158,6 +234,13 @@ class BrowserViewModel
                 currentPageUrlsByTab.update { current -> current + (tabId to updatedUrls) }
 
                 if (startsNewNavigation) {
+                    synchronized(sessionLock) {
+                        // A later navigation on this tab starts a new capture session,
+                        // so its links never mix with the previous page's.
+                        val current = sessionIdsByTab[tabId]
+                        if (current != null) sessionIdsByTab[tabId] = current + 1
+                        lastObservationAtByTab.remove(tabId)
+                    }
                     streamsByTab.update { current -> current + (tabId to emptyList()) }
                     subtitlesByTab.update { current -> current + (tabId to emptyList()) }
                 }
@@ -191,14 +274,14 @@ class BrowserViewModel
 
         /**
          * Starts playback of a selected stream with its captured request headers and page
-         * subtitles. Every stream detected on the same page rides along as a manually
-         * switchable source (T5); the picked item starts selected.
+         * subtitles. Only the picked item's capture session rides along as manually
+         * switchable sources (T5); the picked item starts selected.
          */
         fun playStream(item: DetectedStreamItem) {
             val pageStreams =
                 sortDetectedStreamItems(
                     streamsByTab.value[item.sourceTabId].orEmpty().filter {
-                        it.sourcePageUrl == item.sourcePageUrl
+                        it.sourcePageUrl == item.sourcePageUrl && it.sessionId == item.sessionId
                     },
                 )
             val selectedIndex = pageStreams.indexOfFirst { it.stream.url == item.stream.url }
@@ -276,9 +359,15 @@ class BrowserViewModel
             item: DetectedStreamItem,
             requestedTitle: String,
         ) {
-            val title = requestedTitle.trim().ifBlank { android.net.Uri.parse(item.stream.url).host ?: item.stream.url }
+            val fallback = android.net.Uri.parse(item.stream.url).host ?: item.stream.url
+            val title = requestedTitle.trim().ifBlank { item.title.ifBlank { fallback } }
             viewModelScope.launch {
                 streamActions.saveToLibrary(item.stream, title = title, sourcePageUrl = item.sourcePageUrl)
             }
+        }
+
+        /** Clears the WebView cache, form data and DOM storage of every pooled tab. */
+        fun clearBrowserCache() {
+            tabManager.existingWebViewPool()?.clearAllCaches()
         }
     }

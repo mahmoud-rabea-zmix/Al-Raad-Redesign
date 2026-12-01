@@ -32,6 +32,7 @@ import com.alraad.feature.browser.sniffer.StreamSniffer
 import com.alraad.feature.browser.sniffer.SubtitleSniffer
 import com.alraad.feature.browser.tabs.BrowserTab
 import com.alraad.feature.browser.tabs.TabManager
+import kotlinx.coroutines.delay
 
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,10 +78,45 @@ fun BrowserScreen(
         onExit = onExit,
     )
 
-    // The stream picker opens automatically once a stream is detected (as before),
-    // and can be reopened from the sniffer button in the redesigned toolbar.
-    LaunchedEffect(state.detectedStreams.isNotEmpty()) {
-        if (state.detectedStreams.isNotEmpty()) state.snifferSheetOpen.value = true
+    // The stream picker opens automatically once a capture burst settles, not on
+    // the first link: opening on the first stream froze the user on an often
+    // wrong/expired link while the page's better streams were still arriving.
+    // One auto-open per capture session; a dismiss stays dismissed for that session.
+    var autoOpenedSession by remember { mutableStateOf<Long?>(null) }
+    var burstSettled by remember { mutableStateOf(false) }
+    LaunchedEffect(state.detectedStreams) {
+        if (state.detectedStreams.isEmpty()) {
+            burstSettled = false
+            return@LaunchedEffect
+        }
+        delay(BURST_SETTLE_MS)
+        burstSettled = true
+    }
+    LaunchedEffect(burstSettled) {
+        val session = state.detectedStreams.lastOrNull()?.sessionId
+        if (burstSettled && session != null && autoOpenedSession != session) {
+            autoOpenedSession = session
+            state.snifferSheetOpen.value = true
+        }
+    }
+
+    // Loading watchdog: a missed finish callback must never freeze the bar.
+    LaunchedEffect(state.isLoading.value) {
+        if (!state.isLoading.value) return@LaunchedEffect
+        delay(LOADING_WATCHDOG_MS)
+        if (state.isLoading.value) {
+            state.isLoading.value = false
+            state.progress.value = 1f
+        }
+    }
+
+    // A tab switch re-reads the new tab's real progress instead of inheriting
+    // the previous tab's loading state.
+    LaunchedEffect(state.activeTabId) {
+        val webView = state.activeTabId?.let { state.webViewPool.get(it) }
+        val loaded = webView?.progress ?: 100
+        state.progress.value = loaded / 100f
+        state.isLoading.value = loaded < 100
     }
 
     BrowserScreenContent(
@@ -91,11 +127,16 @@ fun BrowserScreen(
     )
 }
 
+private const val BURST_SETTLE_MS = 1_500L
+private const val LOADING_WATCHDOG_MS = 20_000L
+
 /** Values derived from the tab manager and the WebView pool; the screen owns the rest. */
 private data class BrowserScreenState(
     val activeTab: BrowserTab?,
     val activeTabId: String?,
     val isLoading: MutableState<Boolean>,
+    /** Real 0..1 page progress from WebChromeClient; 1f means the bar is hidden. */
+    val progress: MutableState<Float>,
     val backgroundColor: Color,
     val applicationContext: Context,
     val lifecycleOwner: LifecycleOwner,
@@ -121,6 +162,7 @@ private fun rememberBrowserScreenState(
     val tabState by tabManager.state.collectAsState()
     val activeTab = tabState.tabs.firstOrNull { it.id == tabState.activeTabId }
     val isLoading = remember { mutableStateOf(false) }
+    val progress = remember { mutableStateOf(1f) }
     val backgroundColor = AlRaadColors.Background
     val applicationContext = LocalContext.current.applicationContext
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -145,6 +187,7 @@ private fun rememberBrowserScreenState(
         activeTab = activeTab,
         activeTabId = tabState.activeTabId,
         isLoading = isLoading,
+        progress = progress,
         backgroundColor = backgroundColor,
         applicationContext = applicationContext,
         lifecycleOwner = lifecycleOwner,
@@ -179,7 +222,7 @@ private fun BrowserScreenContent(
     Box(modifier = modifier.fillMaxSize()) {
         BrowserChrome(
             url = state.activeTab?.url ?: "",
-            isLoading = state.isLoading.value,
+            progress = state.progress.value,
             canGoBack = state.activeTab?.let { state.webViewPool.get(it.id)?.canGoBack() } == true,
             canGoForward = state.activeTab?.let { state.webViewPool.get(it.id)?.canGoForward() } == true,
             sniffedCount = state.detectedStreams.size,
@@ -204,6 +247,7 @@ private fun BrowserScreenContent(
                     handlers = handlers,
                     pageTabAssociator = state.pageTabAssociator,
                     onLoadingChange = { state.isLoading.value = it },
+                    onProgressChange = { state.progress.value = it },
                 )
             },
         )
@@ -225,7 +269,7 @@ private fun BrowserScreenContent(
 @Composable
 private fun BrowserChrome(
     url: String,
-    isLoading: Boolean,
+    progress: Float,
     canGoBack: Boolean,
     canGoForward: Boolean,
     sniffedCount: Int,
@@ -234,7 +278,7 @@ private fun BrowserChrome(
 ) {
     RedesignedBrowserScreen(
         url = url,
-        progress = if (isLoading) 0.5f else 1f,
+        progress = progress,
         canGoBack = canGoBack,
         canGoForward = canGoForward,
         sniffedCount = sniffedCount,
@@ -345,6 +389,7 @@ private fun BrowserWebViewHost(
     handlers: BrowserHandlers,
     pageTabAssociator: PageTabAssociator,
     onLoadingChange: (Boolean) -> Unit,
+    onProgressChange: (Float) -> Unit,
 ) {
     key(activeTab?.id) {
         BrowserWebView(
@@ -354,6 +399,7 @@ private fun BrowserWebViewHost(
             handlers = handlers,
             pageTabAssociator = pageTabAssociator,
             onLoadingChange = onLoadingChange,
+            onProgressChange = onProgressChange,
         )
     }
 }

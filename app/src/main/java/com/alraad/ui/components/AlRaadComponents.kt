@@ -71,7 +71,7 @@ fun AlRaadSecondaryButton(
 
 @Composable
 fun AlRaadCard(
-    onClick: () -> Unit,
+    onClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {

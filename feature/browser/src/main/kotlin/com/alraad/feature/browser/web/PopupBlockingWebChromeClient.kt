@@ -10,10 +10,21 @@ import com.alraad.core.common.contracts.DiagnosticsLogger
 /**
  * Rejects window.open() popup creation (gesture-triggered or not) by refusing to
  * create the child WebView. The popup request is logged raw for inspection.
+ * Also forwards real page progress so the loading bar is driven by the WebView,
+ * not by a fixed value.
  */
 class PopupBlockingWebChromeClient(
     private val logger: DiagnosticsLogger,
+    private val onProgressChanged: (Int) -> Unit = {},
 ) : WebChromeClient() {
+    override fun onProgressChanged(
+        view: WebView,
+        newProgress: Int,
+    ) {
+        super.onProgressChanged(view, newProgress)
+        onProgressChanged(newProgress)
+    }
+
     override fun onCreateWindow(
         view: WebView,
         isDialog: Boolean,

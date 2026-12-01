@@ -86,6 +86,18 @@ class BrowserWebViewPool(context: Context) {
         }
     }
 
+    /**
+     * Clears the HTTP cache, form data and DOM storage of every pooled tab.
+     * Cookies are kept: they are credentials, not cache.
+     */
+    fun clearAllCaches() {
+        views.values.forEach { webView ->
+            webView.clearCache(true)
+            webView.clearFormData()
+        }
+        android.webkit.WebStorage.getInstance().deleteAllData()
+    }
+
     fun clear() {
         if (timersPaused) {
             views.values.firstOrNull()?.resumeTimers()

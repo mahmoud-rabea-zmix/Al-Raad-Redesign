@@ -277,4 +277,49 @@ class BrowserViewModelStreamActionsTest {
         assertEquals(listOf(StreamFormat.DASH, StreamFormat.HLS), sorted.map { it.stream.format })
         assertEquals(2, sorted.size)
     }
+
+    @Test
+    fun `playStream carries only the picked item's capture session as sources`() {
+        val page = "https://page.example/watch"
+        val nextPage = "https://page.example/next"
+        val tab = tabManager.openTab(page)
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        sniffer.onRequestObserved("https://cdn.example/a.m3u8", pageUrl = page, tabId = tab.id)
+        sniffer.onRequestObserved("https://cdn.example/b.m3u8", pageUrl = page, tabId = tab.id)
+        viewModel.recordPageStarted(tab.id, nextPage, startsNewNavigation = true)
+        sniffer.onRequestObserved("https://cdn.example/c.m3u8", pageUrl = nextPage, tabId = tab.id)
+
+        val item = viewModel.detectedStreams.value.single()
+        assertEquals("https://cdn.example/c.m3u8", item.stream.url)
+        viewModel.playStream(item)
+
+        val request = requireNotNull(playerController.lastPlaybackRequest)
+        assertEquals(listOf("https://cdn.example/c.m3u8"), request.sources.map { it.url })
+    }
+
+    @Test
+    fun `re-observation with cache busters collapses to one picker entry`() {
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        sniffer.onRequestObserved("https://cdn.example/v.m3u8?t=1", pageUrl = page, tabId = tab.id)
+        sniffer.onRequestObserved("https://cdn.example/v.m3u8?t=2#frag", pageUrl = page, tabId = tab.id)
+
+        assertEquals(1, viewModel.detectedStreams.value.size)
+    }
+
+    @Test
+    fun `detected links carry the page title, numbered past the first`() {
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        tabManager.updateTab(tab.id, title = "My Show")
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        sniffer.onRequestObserved("https://cdn.example/a.m3u8", pageUrl = page, tabId = tab.id)
+        sniffer.onRequestObserved("https://cdn.example/b.m3u8", pageUrl = page, tabId = tab.id)
+
+        assertEquals(
+            listOf("My Show", "My Show 2"),
+            viewModel.detectedStreams.value.map { it.title },
+        )
+    }
 }

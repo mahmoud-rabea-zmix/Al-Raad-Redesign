@@ -22,6 +22,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -45,6 +46,8 @@ import com.alraad.feature.library.ui.BookmarksScreen
 import com.alraad.feature.library.ui.HistoryBookmarksViewModel
 import com.alraad.feature.library.ui.HistoryScreen
 import com.alraad.feature.library.ui.LibraryViewModel
+import com.alraad.feature.player.impl.Media3PlayerController
+import com.alraad.feature.player.impl.PlaybackDefaults
 import com.alraad.feature.player.ui.PlayerScreen
 import com.alraad.feature.player.ui.PlayerViewModel
 import com.alraad.ui.home.RedesignedHomeScreen
@@ -91,13 +94,13 @@ fun AlRaadNavHost(
                             selected = currentRoute == section.route,
                             onClick = {
                                 navController.navigate(section.route) {
-                                    // No saveState/restoreState: restoring a saved PLAYER
-                                    // back-stack entry resurfaced the player route with a
-                                    // cleared selection (the "no stream selected" placeholder
-                                    // after section switches, owner finding 6). Section state
-                                    // survives in the TabManager singleton instead.
-                                    popUpTo(Routes.BROWSER)
+                                    // saveState/restoreState are back on: the player session
+                                    // (request + position + speed + quality) is persisted,
+                                    // so a restored PLAYER entry rebuilds instead of
+                                    // landing on the "no stream selected" placeholder.
+                                    popUpTo(Routes.BROWSER) { saveState = true }
                                     launchSingleTop = true
+                                    restoreState = true
                                 }
                             },
                             icon = { Icon(section.icon, contentDescription = section.label) },
@@ -264,10 +267,27 @@ private fun NavGraphBuilder.historyBookmarksDestinations(navController: NavHostC
 private fun NavGraphBuilder.playerDestination() {
     composable(Routes.PLAYER) {
         val playerViewModel: PlayerViewModel = hiltViewModel()
+        val settingsViewModel: SettingsDiagnosticsViewModel = hiltViewModel()
+        val settings by settingsViewModel.settings.collectAsState()
         val playbackRequest by playerViewModel.controller.currentPlaybackRequest.collectAsState()
+        // After a process death the in-memory request is gone while the restored
+        // back stack still lands here: restore the saved session instead of the
+        // "no stream selected" placeholder.
+        LaunchedEffect(playbackRequest) {
+            if (playbackRequest == null) playerViewModel.controller.restoreSession()
+        }
         val current = playbackRequest
         if (current != null) {
-            PlayerScreen(controller = playerViewModel.controller, playbackRequest = current)
+            PlayerScreen(
+                controller = playerViewModel.controller,
+                playbackRequest = current,
+                defaults =
+                    PlaybackDefaults(
+                        speed = settings.defaultPlaybackSpeed,
+                        subtitlesEnabled = settings.subtitlesEnabled,
+                        quality = settings.preferredQuality?.let { Media3PlayerController.QualityLimit(it) },
+                    ),
+            )
         } else {
             PlaceholderScreen("لم يتم اختيار بث بعد")
         }
@@ -280,21 +300,7 @@ private fun NavGraphBuilder.settingsDestination(
     onToggleLanguage: (Boolean) -> Unit,
 ) {
     composable(Routes.SETTINGS) {
-        val settingsViewModel: SettingsDiagnosticsViewModel = hiltViewModel()
-        val settings by settingsViewModel.settings.collectAsState()
-        RedesignedSettingsScreen(
-            state =
-                SettingsScreenState(
-                    isArabic = isArabic,
-                    versionName = BuildConfig.VERSION_NAME,
-                    adBlockEnabled = settings.adBlockEnabled,
-                    javaScriptEnabled = settings.javaScriptEnabled,
-                ),
-            onToggleLanguage = onToggleLanguage,
-            onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
-            onToggleAdBlock = { on -> settingsViewModel.update { it.copy(adBlockEnabled = on) } },
-            onToggleJavaScript = { on -> settingsViewModel.update { it.copy(javaScriptEnabled = on) } },
-        )
+        SettingsDestinationContent(navController, isArabic, onToggleLanguage)
     }
     composable(Routes.DIAGNOSTICS) {
         val context = LocalContext.current
@@ -328,6 +334,39 @@ private fun NavGraphBuilder.settingsDestination(
             },
         )
     }
+}
+
+@Composable
+private fun SettingsDestinationContent(
+    navController: NavHostController,
+    isArabic: Boolean,
+    onToggleLanguage: (Boolean) -> Unit,
+) {
+    val settingsViewModel: SettingsDiagnosticsViewModel = hiltViewModel()
+    val browserViewModel: BrowserViewModel = hiltViewModel()
+    val settings by settingsViewModel.settings.collectAsState()
+    RedesignedSettingsScreen(
+        state =
+            SettingsScreenState(
+                isArabic = isArabic,
+                versionName = BuildConfig.VERSION_NAME,
+                adBlockEnabled = settings.adBlockEnabled,
+                javaScriptEnabled = settings.javaScriptEnabled,
+                userAgentMode = settings.userAgentMode,
+                defaultPlaybackSpeed = settings.defaultPlaybackSpeed,
+                subtitlesEnabled = settings.subtitlesEnabled,
+                preferredQuality = settings.preferredQuality,
+            ),
+        onToggleLanguage = onToggleLanguage,
+        onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
+        onToggleAdBlock = { on -> settingsViewModel.update { it.copy(adBlockEnabled = on) } },
+        onToggleJavaScript = { on -> settingsViewModel.update { it.copy(javaScriptEnabled = on) } },
+        onSelectDefaultSpeed = { speed -> settingsViewModel.update { it.copy(defaultPlaybackSpeed = speed) } },
+        onToggleSubtitles = { on -> settingsViewModel.update { it.copy(subtitlesEnabled = on) } },
+        onSelectPreferredQuality = { quality -> settingsViewModel.update { it.copy(preferredQuality = quality) } },
+        onSelectUserAgent = { mode -> settingsViewModel.update { it.copy(userAgentMode = mode) } },
+        onClearCache = { browserViewModel.clearBrowserCache() },
+    )
 }
 
 private tailrec fun Context.findActivity(): Activity? =

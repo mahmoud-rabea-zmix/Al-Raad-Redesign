@@ -120,12 +120,14 @@ fun RedesignedBrowserScreen(
                 modifier = Modifier.fillMaxWidth().height(3.dp).testTag("page_loading"),
             )
         }
-        // Start page replaces the blank WebView; the WebView loads only for real pages.
+        // The WebView stays composed under the start page: removing it from
+        // composition also removed the sniffer (WebViewClient + JS bridge), so
+        // nothing was captured until the first real navigation. The start page
+        // covers it with a full opaque background, so the look is unchanged.
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            webViewContent()
             if (showStartPage) {
                 BrowserStartPage(onNavigate = onUrlSubmit)
-            } else {
-                webViewContent()
             }
         }
 

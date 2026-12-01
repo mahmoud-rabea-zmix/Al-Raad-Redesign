@@ -6,4 +6,8 @@ data class SettingsScreenState(
     val versionName: String,
     val adBlockEnabled: Boolean = true,
     val javaScriptEnabled: Boolean = true,
+    val userAgentMode: String = "mobile",
+    val defaultPlaybackSpeed: Float = 1.0f,
+    val subtitlesEnabled: Boolean = true,
+    val preferredQuality: Int? = null,
 )

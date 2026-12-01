@@ -25,6 +25,7 @@ fun BrowserWebView(
     handlers: BrowserHandlers,
     pageTabAssociator: PageTabAssociator,
     onLoadingChange: (Boolean) -> Unit,
+    onProgressChange: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val tabs = environment.tabManager
@@ -41,7 +42,10 @@ fun BrowserWebView(
                     if (javaScriptEnabled.value) {
                         runCatching { addJavascriptInterface(jsBridge, SNIFFER_BRIDGE_NAME) }
                     }
-                    webChromeClient = PopupBlockingWebChromeClient(environment.diagnosticsLogger)
+                    webChromeClient =
+                        PopupBlockingWebChromeClient(environment.diagnosticsLogger) { progress ->
+                            onProgressChange(progress / 100f)
+                        }
                     webViewClient =
                         environment.webViewIntegration.webViewClient(
                             onNavigationRequested = { _, url ->
@@ -53,7 +57,10 @@ fun BrowserWebView(
                                 val page = pageTabAssociator.onPageStartedWithContext(url, activeTab.id)
                                 page.tabId?.let { id ->
                                     handlers.actions.onPageStarted(id, url, page.startsNewNavigation)
-                                    if (tabs.state.value.activeTabId == id) onLoadingChange(true)
+                                    if (tabs.state.value.activeTabId == id) {
+                                        onLoadingChange(true)
+                                        onProgressChange(0f)
+                                    }
                                     if (javaScriptEnabled.value) {
                                         val token = jsBridge.bindPage(url, id)
                                         if (token.isNotEmpty()) {
@@ -66,12 +73,21 @@ fun BrowserWebView(
                                 webView.url?.let { url ->
                                     if (url == "about:blank") {
                                         webView.clearHistory()
-                                        if (tabs.state.value.activeTabId == activeTab.id) onLoadingChange(false)
+                                        if (tabs.state.value.activeTabId == activeTab.id) {
+                                            onLoadingChange(false)
+                                            onProgressChange(1f)
+                                        }
                                     } else {
                                         pageTabAssociator.markPageFinished(activeTab.id, url)
-                                        val owner = pageTabAssociator.onPageFinished(url)
-                                        if (owner == tabs.state.value.activeTabId) onLoadingChange(false)
-                                        owner?.let { handlers.actions.onPageFinished(it, url, webView.title ?: "") }
+                                        // This WebView owns the finish: a redirect changes the
+                                        // URL, so the URL->tab map can miss and must never be
+                                        // the only path that clears the loading bar.
+                                        val owner = pageTabAssociator.onPageFinished(url) ?: activeTab.id
+                                        if (owner == tabs.state.value.activeTabId) {
+                                            onLoadingChange(false)
+                                            onProgressChange(1f)
+                                        }
+                                        handlers.actions.onPageFinished(owner, url, webView.title ?: "")
                                     }
                                 }
                             },

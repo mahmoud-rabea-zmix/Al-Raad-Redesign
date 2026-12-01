@@ -37,10 +37,15 @@ fun DetectedStreamPicker(
     }
     val keyboardController = LocalSoftwareKeyboardController.current
     val options = remember(items) { sortDetectedStreamItems(items) }
-    var selectedUrl by remember(options.first().sourceTabId, options.first().sourcePageUrl) {
-        mutableStateOf(options.first().stream.url)
-    }
-    val selected = options.firstOrNull { it.stream.url == selectedUrl } ?: options.first()
+    // The selection follows the most recently detected link: keying on the whole
+    // list resets it to the newest arrival, while a manual dropdown pick survives
+    // (it does not change the list). The first item is alphabetical, never "last".
+    val newestUrl = options.maxByOrNull { it.detectedAt }?.stream?.url
+    var selectedUrl by remember(options) { mutableStateOf(newestUrl ?: options.first().stream.url) }
+    val selected =
+        options.firstOrNull { it.stream.url == selectedUrl }
+            ?: options.maxByOrNull { it.detectedAt }
+            ?: options.first()
     var saveItem by remember { mutableStateOf<DetectedStreamItem?>(null) }
 
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -48,7 +53,17 @@ fun DetectedStreamPicker(
         if (options.size > 1) {
             StreamSelector(options) { selectedUrl = it.stream.url }
         }
-        Text(selected.stream.url, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+        Text(
+            selected.title.ifBlank { selected.stream.url },
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+        )
+        Text(
+            "${selected.stream.format.name} · ${hostOf(selected.stream.url)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
                 keyboardController?.hide()
@@ -61,7 +76,7 @@ fun DetectedStreamPicker(
 
     saveItem?.let { item ->
         SaveStreamDialog(
-            initialTitle = android.net.Uri.parse(item.stream.url).host ?: item.stream.url,
+            initialTitle = item.title.ifBlank { hostOf(item.stream.url).ifBlank { item.stream.url } },
             onConfirm = { title ->
                 onSave(item, title)
                 saveItem = null
@@ -70,6 +85,8 @@ fun DetectedStreamPicker(
         )
     }
 }
+
+private fun hostOf(url: String): String = runCatching { java.net.URI(url).host }.getOrNull().orEmpty()
 
 /** Visible content for the sheet when no stream was detected yet, so it never opens empty. */
 @Composable
@@ -96,7 +113,12 @@ private fun StreamSelector(
         DropdownMenu(menuExpanded, onDismissRequest = { menuExpanded = false }) {
             options.forEach { item ->
                 DropdownMenuItem(
-                    text = { Text("${item.stream.format.name} — ${item.stream.url}", maxLines = 1) },
+                    text = {
+                        Text(
+                            "${item.title.ifBlank { item.stream.url }} — ${item.stream.format.name}",
+                            maxLines = 1,
+                        )
+                    },
                     onClick = {
                         onSelect(item)
                         menuExpanded = false

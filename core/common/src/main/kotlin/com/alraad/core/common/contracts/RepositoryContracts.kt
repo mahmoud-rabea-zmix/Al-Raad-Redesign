@@ -25,6 +25,16 @@ data class AppSettings(
     val javaScriptEnabled: Boolean = true,
     val mixedContentAllowed: Boolean = false,
     val homepageUrl: String = "about:blank",
+    /** "mobile" (WebView default) or "desktop". */
+    val userAgentMode: String = "mobile",
+    /** Default playback speed applied at the start of a new video. */
+    val defaultPlaybackSpeed: Float = 1.0f,
+    /** Default subtitle state applied at the start of a new video. */
+    val subtitlesEnabled: Boolean = true,
+    /** Preferred quality cap in pixels of height; null means Auto. */
+    val preferredQuality: Int? = null,
+    /** Interface language: true = Arabic (RTL), false = English (LTR). */
+    val isArabic: Boolean = true,
 )
 
 interface HistoryRepository {
