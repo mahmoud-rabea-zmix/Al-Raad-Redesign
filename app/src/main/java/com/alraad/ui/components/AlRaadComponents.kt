@@ -28,8 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.alraad.ui.theme.AlRaadColors
-import com.alraad.ui.theme.AlRaadShapes
+import com.alraad.core.designsystem.theme.AlRaadColors
+import com.alraad.core.designsystem.theme.AlRaadShapes
 
 @Composable
 fun AlRaadPrimaryButton(

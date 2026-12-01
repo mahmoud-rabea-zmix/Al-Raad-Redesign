@@ -30,8 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.alraad.ui.theme.AlRaadColors
-import com.alraad.ui.theme.AlRaadShapes
+import com.alraad.core.designsystem.theme.AlRaadColors
+import com.alraad.core.designsystem.theme.AlRaadShapes
 
 /**
  * Coil poster card — 16:9, 16dp radius, gradient overlay, press scale 0.97.

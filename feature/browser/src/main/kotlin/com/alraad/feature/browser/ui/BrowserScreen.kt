@@ -26,12 +26,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alraad.core.adblocker.impl.WebViewIntegrationHelper
 import com.alraad.core.common.contracts.AppSettings
 import com.alraad.core.common.contracts.DiagnosticsLogger
+import com.alraad.core.designsystem.theme.AlRaadColors
 import com.alraad.feature.browser.sniffer.StreamSniffer
 import com.alraad.feature.browser.sniffer.SubtitleSniffer
 import com.alraad.feature.browser.tabs.BrowserTab
 import com.alraad.feature.browser.tabs.TabManager
-import com.alraad.ui.browser.RedesignedBrowserScreen
-import com.alraad.ui.theme.AlRaadColors
 
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)

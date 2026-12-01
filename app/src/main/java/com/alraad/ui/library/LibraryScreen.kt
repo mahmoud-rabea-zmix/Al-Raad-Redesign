@@ -29,10 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.alraad.core.designsystem.theme.AlRaadColors
 import com.alraad.ui.components.AlRaadChip
 import com.alraad.ui.components.AlRaadPrimaryButton
 import com.alraad.ui.components.PosterCard
-import com.alraad.ui.theme.AlRaadColors
 
 @Composable
 fun RedesignedLibraryScreen(

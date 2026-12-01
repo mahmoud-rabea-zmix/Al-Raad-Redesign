@@ -25,10 +25,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.alraad.core.designsystem.theme.AlRaadColors
 import com.alraad.ui.components.AlRaadPrimaryButton
 import com.alraad.ui.components.PosterCard
 import com.alraad.ui.library.LibraryItem
-import com.alraad.ui.theme.AlRaadColors
 
 /**
  * Home screen per docs/DESIGN.md: logo + search pill on top, a big featured

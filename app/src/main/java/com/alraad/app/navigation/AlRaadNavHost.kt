@@ -36,6 +36,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.alraad.app.BuildConfig
+import com.alraad.core.designsystem.theme.AlRaadColors
 import com.alraad.feature.browser.ui.BrowserScreen
 import com.alraad.feature.browser.ui.BrowserViewModel
 import com.alraad.feature.library.settings.DiagnosticsScreen
@@ -51,7 +52,6 @@ import com.alraad.ui.library.LibraryItem
 import com.alraad.ui.library.RedesignedLibraryScreen
 import com.alraad.ui.settings.RedesignedSettingsScreen
 import com.alraad.ui.settings.SettingsScreenState
-import com.alraad.ui.theme.AlRaadColors
 
 private data class Section(
     val route: String,

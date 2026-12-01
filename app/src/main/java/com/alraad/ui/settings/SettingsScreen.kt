@@ -29,8 +29,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.alraad.core.designsystem.theme.AlRaadColors
 import com.alraad.ui.components.AlRaadCard
-import com.alraad.ui.theme.AlRaadColors
 
 @Composable
 fun RedesignedSettingsScreen(

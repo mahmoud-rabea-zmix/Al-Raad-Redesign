@@ -43,7 +43,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.alraad.ui.browser.RedesignedBrowserScreen
+import com.alraad.core.designsystem.theme.AlRaadColors
+import com.alraad.feature.browser.ui.RedesignedBrowserScreen
 import com.alraad.ui.home.RedesignedHomeScreen
 import com.alraad.ui.library.LibraryItem
 import com.alraad.ui.library.RedesignedLibraryScreen
@@ -51,7 +52,6 @@ import com.alraad.ui.player.RedesignedPlayerScreen
 import com.alraad.ui.player.StreamOption
 import com.alraad.ui.settings.RedesignedSettingsScreen
 import com.alraad.ui.settings.SettingsScreenState
-import com.alraad.ui.theme.AlRaadColors
 import com.alraad.ui.theme.AlRaadTheme
 
 class MainActivity : ComponentActivity() {

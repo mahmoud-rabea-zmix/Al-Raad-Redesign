@@ -4,6 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import com.alraad.core.designsystem.theme.AlRaadColors
+import com.alraad.core.designsystem.theme.AlRaadMaterialShapes
 
 private val DarkScheme =
     darkColorScheme(

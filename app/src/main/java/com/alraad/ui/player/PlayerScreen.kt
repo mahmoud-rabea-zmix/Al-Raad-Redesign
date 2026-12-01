@@ -47,8 +47,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.alraad.ui.theme.AlRaadColors
-import com.alraad.ui.theme.AlRaadShapes
+import com.alraad.core.designsystem.theme.AlRaadColors
+import com.alraad.core.designsystem.theme.AlRaadShapes
 import java.util.Locale
 import kotlinx.coroutines.delay
 
