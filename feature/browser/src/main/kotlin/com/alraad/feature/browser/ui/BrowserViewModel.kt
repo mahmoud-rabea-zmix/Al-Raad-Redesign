@@ -58,6 +58,7 @@ class BrowserViewModel
             kotlinx.coroutines.flow.MutableStateFlow<Map<String, List<DetectedStreamItem>>>(emptyMap())
         private val currentPageUrlsByTab =
             kotlinx.coroutines.flow.MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+
         /** The picker and the toolbar badge show only the latest capture session per tab. */
         val detectedStreams: StateFlow<List<DetectedStreamItem>> =
             kotlinx.coroutines.flow.combine(tabManager.state, streamsByTab) { tabState, byTab ->
