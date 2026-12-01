@@ -402,7 +402,10 @@ private fun BrowserOverflowMenu(url: String) {
     }
 }
 
-private fun sharePageUrl(context: Context, url: String) {
+private fun sharePageUrl(
+    context: Context,
+    url: String,
+) {
     val sendIntent =
         Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -413,7 +416,10 @@ private fun sharePageUrl(context: Context, url: String) {
     context.startActivity(chooser)
 }
 
-private fun copyPageUrl(context: Context, url: String) {
+private fun copyPageUrl(
+    context: Context,
+    url: String,
+) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText("رابط الصفحة", url))
 }
