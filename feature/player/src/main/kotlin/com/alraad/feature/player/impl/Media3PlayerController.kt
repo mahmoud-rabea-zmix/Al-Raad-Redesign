@@ -141,6 +141,7 @@ class Media3PlayerController
          * Rich playback: page/tab-scoped external subtitles are attached to the Media3
          * item, and every request is resolved to the correct header set per URL.
          */
+        @Suppress("ComplexCondition")
         fun play(
             request: PlaybackRequest,
             drmLicenseUrl: String? = null,
