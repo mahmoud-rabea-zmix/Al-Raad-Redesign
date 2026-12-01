@@ -52,7 +52,8 @@ import com.alraad.ui.theme.AlRaadShapes
 @Composable
 fun RedesignedBrowserScreen(
     url: String,
-    progress: Float, // 0..1
+    // 0..1
+    progress: Float,
     canGoBack: Boolean,
     canGoForward: Boolean,
     sniffedCount: Int,
@@ -62,7 +63,8 @@ fun RedesignedBrowserScreen(
     onUrlSubmit: (String) -> Unit,
     onOpenSniffer: () -> Unit,
     onBookmark: () -> Unit = {},
-    webViewContent: @Composable () -> Unit, // existing WebView goes here, unchanged
+    // existing WebView goes here, unchanged
+    webViewContent: @Composable () -> Unit,
 ) {
     var urlText by remember(url) { mutableStateOf(url) }
     val keyboardController = LocalSoftwareKeyboardController.current

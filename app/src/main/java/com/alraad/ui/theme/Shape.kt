@@ -14,9 +14,10 @@ object AlRaadShapes {
     val Chip = RoundedCornerShape(999.dp)
 }
 
-val AlRaadMaterialShapes = Shapes(
-    small = AlRaadShapes.Button,
-    medium = AlRaadShapes.Card,
-    large = AlRaadShapes.Dialog,
-    extraLarge = AlRaadShapes.Sheet
-)
+val AlRaadMaterialShapes =
+    Shapes(
+        small = AlRaadShapes.Button,
+        medium = AlRaadShapes.Card,
+        large = AlRaadShapes.Dialog,
+        extraLarge = AlRaadShapes.Sheet,
+    )

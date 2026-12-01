@@ -128,7 +128,8 @@ private fun SettingsRow(
         headlineContent = { Text(title) },
         supportingContent = { Text(subtitle, color = AlRaadColors.TextSecondary) },
         leadingContent = { Icon(icon, null, tint = AlRaadColors.Primary) },
-        trailingContent = { Icon(Icons.Default.ChevronRight, null) }, // auto-mirrors in RTL
+        // auto-mirrors in RTL
+        trailingContent = { Icon(Icons.Default.ChevronRight, null) },
         modifier = Modifier.clickable { onClick() },
     )
 }

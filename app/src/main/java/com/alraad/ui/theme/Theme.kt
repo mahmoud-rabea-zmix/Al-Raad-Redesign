@@ -22,7 +22,8 @@ private val DarkScheme =
 
 @Composable
 fun AlRaadTheme(
-    darkTheme: Boolean = true, // forced dark-first
+    // forced dark-first
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     // Intentionally ignore light theme to avoid flash
