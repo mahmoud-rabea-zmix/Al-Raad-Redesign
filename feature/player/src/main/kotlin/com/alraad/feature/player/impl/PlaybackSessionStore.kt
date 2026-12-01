@@ -24,6 +24,7 @@ data class SavedPlaybackSession(
  * Persists the last playback in SharedPreferences (plain JSON, no new module
  * dependency). A corrupt entry is dropped, never crash-restored.
  */
+@Suppress("TooManyFunctions", "ReturnCount")
 internal class PlaybackSessionStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private var lastSaved: SavedPlaybackSession? = null
