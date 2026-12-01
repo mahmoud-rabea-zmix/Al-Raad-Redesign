@@ -34,75 +34,99 @@ import com.alraad.ui.theme.AlRaadColors
 
 @Composable
 fun RedesignedSettingsScreen(
-    isArabic: Boolean,
+    state: SettingsScreenState,
     onToggleLanguage: (Boolean) -> Unit,
     onOpenDiagnostics: () -> Unit,
-    versionName: String,
-    adBlockEnabled: Boolean = true,
     onToggleAdBlock: (Boolean) -> Unit = {},
-    javaScriptEnabled: Boolean = true,
     onToggleJavaScript: (Boolean) -> Unit = {},
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("الإعدادات", style = MaterialTheme.typography.displayLarge) }
+        item { SettingsAppearanceSection(state = state, onToggleLanguage = onToggleLanguage) }
+        item { SettingsPlayerSection() }
+        item {
+            SettingsBrowserSection(
+                state = state,
+                onToggleAdBlock = onToggleAdBlock,
+                onToggleJavaScript = onToggleJavaScript,
+            )
+        }
+        item { SettingsSupportSection(state = state, onOpenDiagnostics = onOpenDiagnostics) }
+    }
+}
 
-        item {
-            SettingsSection(title = "المظهر") {
-                SettingsSwitchRow(
-                    icon = Icons.Default.DarkMode,
-                    title = "الوضع الداكن",
-                    subtitle = "داكن دائمًا — نمط الرعد",
-                    checked = true,
-                    onChecked = {},
-                )
-                SettingsSwitchRow(
-                    icon = Icons.Default.Language,
-                    title = "العربية",
-                    subtitle = if (isArabic) "الحالية: العربية" else "الحالية: الإنجليزية",
-                    checked = isArabic,
-                    onChecked = onToggleLanguage,
-                )
-            }
-        }
-        item {
-            SettingsSection(title = "المشغّل") {
-                SettingsRow(icon = Icons.Default.PlayCircle, title = "السرعة الافتراضية", subtitle = "1.0x")
-                SettingsRow(icon = Icons.Default.ClosedCaption, title = "الترجمة", subtitle = "تلقائي")
-                SettingsRow(icon = Icons.Default.Tune, title = "الجودة المفضلة", subtitle = "تلقائي (الأفضل)")
-            }
-        }
-        item {
-            SettingsSection(title = "المتصفح") {
-                // Bilingual title: the UI test asserts the "Ad blocking" wording.
-                SettingsSwitchRow(
-                    icon = Icons.Default.Block,
-                    title = "حظر الإعلانات / Ad blocking",
-                    subtitle = if (adBlockEnabled) "الحظر مفعّل" else "الحظر متوقف",
-                    checked = adBlockEnabled,
-                    onChecked = onToggleAdBlock,
-                )
-                SettingsSwitchRow(
-                    icon = Icons.Default.Code,
-                    title = "جافا سكريبت",
-                    subtitle = if (javaScriptEnabled) "مفعّلة" else "متوقفة",
-                    checked = javaScriptEnabled,
-                    onChecked = onToggleJavaScript,
-                )
-                SettingsRow(icon = Icons.Default.Language, title = "وكيل المستخدم", subtitle = "جوال")
-                SettingsRow(icon = Icons.Default.Delete, title = "مسح الذاكرة المؤقتة", subtitle = "تحرير مساحة")
-            }
-        }
-        item {
-            SettingsSection(title = "الدعم") {
-                SettingsRow(
-                    icon = Icons.Default.BugReport,
-                    title = "التشخيص",
-                    subtitle = "السجلات، الجهاز، الإصدار",
-                    onClick = onOpenDiagnostics,
-                )
-                SettingsRow(icon = Icons.Default.Info, title = "عن الرعد", subtitle = "الإصدار $versionName")
-            }
-        }
+@Composable
+private fun SettingsAppearanceSection(
+    state: SettingsScreenState,
+    onToggleLanguage: (Boolean) -> Unit,
+) {
+    SettingsSection(title = "المظهر") {
+        SettingsSwitchRow(
+            icon = Icons.Default.DarkMode,
+            title = "الوضع الداكن",
+            subtitle = "داكن دائمًا — نمط الرعد",
+            checked = true,
+            onChecked = {},
+        )
+        SettingsSwitchRow(
+            icon = Icons.Default.Language,
+            title = "العربية",
+            subtitle = if (state.isArabic) "الحالية: العربية" else "الحالية: الإنجليزية",
+            checked = state.isArabic,
+            onChecked = onToggleLanguage,
+        )
+    }
+}
+
+@Composable
+private fun SettingsPlayerSection() {
+    SettingsSection(title = "المشغّل") {
+        SettingsRow(icon = Icons.Default.PlayCircle, title = "السرعة الافتراضية", subtitle = "1.0x")
+        SettingsRow(icon = Icons.Default.ClosedCaption, title = "الترجمة", subtitle = "تلقائي")
+        SettingsRow(icon = Icons.Default.Tune, title = "الجودة المفضلة", subtitle = "تلقائي (الأفضل)")
+    }
+}
+
+@Composable
+private fun SettingsBrowserSection(
+    state: SettingsScreenState,
+    onToggleAdBlock: (Boolean) -> Unit,
+    onToggleJavaScript: (Boolean) -> Unit,
+) {
+    SettingsSection(title = "المتصفح") {
+        // Bilingual title: the UI test asserts the "Ad blocking" wording.
+        SettingsSwitchRow(
+            icon = Icons.Default.Block,
+            title = "حظر الإعلانات / Ad blocking",
+            subtitle = if (state.adBlockEnabled) "الحظر مفعّل" else "الحظر متوقف",
+            checked = state.adBlockEnabled,
+            onChecked = onToggleAdBlock,
+        )
+        SettingsSwitchRow(
+            icon = Icons.Default.Code,
+            title = "جافا سكريبت",
+            subtitle = if (state.javaScriptEnabled) "مفعّلة" else "متوقفة",
+            checked = state.javaScriptEnabled,
+            onChecked = onToggleJavaScript,
+        )
+        SettingsRow(icon = Icons.Default.Language, title = "وكيل المستخدم", subtitle = "جوال")
+        SettingsRow(icon = Icons.Default.Delete, title = "مسح الذاكرة المؤقتة", subtitle = "تحرير مساحة")
+    }
+}
+
+@Composable
+private fun SettingsSupportSection(
+    state: SettingsScreenState,
+    onOpenDiagnostics: () -> Unit,
+) {
+    SettingsSection(title = "الدعم") {
+        SettingsRow(
+            icon = Icons.Default.BugReport,
+            title = "التشخيص",
+            subtitle = "السجلات، الجهاز، الإصدار",
+            onClick = onOpenDiagnostics,
+        )
+        SettingsRow(icon = Icons.Default.Info, title = "عن الرعد", subtitle = "الإصدار ${state.versionName}")
     }
 }
 

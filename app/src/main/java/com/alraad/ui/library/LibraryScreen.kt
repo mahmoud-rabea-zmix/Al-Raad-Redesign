@@ -34,13 +34,6 @@ import com.alraad.ui.components.AlRaadPrimaryButton
 import com.alraad.ui.components.PosterCard
 import com.alraad.ui.theme.AlRaadColors
 
-data class LibraryItem(
-    val id: String,
-    val title: String,
-    val meta: String,
-    val posterUrl: String? = null,
-)
-
 @Composable
 fun RedesignedLibraryScreen(
     items: List<LibraryItem>,

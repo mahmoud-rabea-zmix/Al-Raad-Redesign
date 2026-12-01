@@ -50,6 +50,7 @@ import com.alraad.ui.home.RedesignedHomeScreen
 import com.alraad.ui.library.LibraryItem
 import com.alraad.ui.library.RedesignedLibraryScreen
 import com.alraad.ui.settings.RedesignedSettingsScreen
+import com.alraad.ui.settings.SettingsScreenState
 import com.alraad.ui.theme.AlRaadColors
 
 private data class Section(
@@ -282,13 +283,16 @@ private fun NavGraphBuilder.settingsDestination(
         val settingsViewModel: SettingsDiagnosticsViewModel = hiltViewModel()
         val settings by settingsViewModel.settings.collectAsState()
         RedesignedSettingsScreen(
-            isArabic = isArabic,
+            state =
+                SettingsScreenState(
+                    isArabic = isArabic,
+                    versionName = BuildConfig.VERSION_NAME,
+                    adBlockEnabled = settings.adBlockEnabled,
+                    javaScriptEnabled = settings.javaScriptEnabled,
+                ),
             onToggleLanguage = onToggleLanguage,
             onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
-            versionName = BuildConfig.VERSION_NAME,
-            adBlockEnabled = settings.adBlockEnabled,
             onToggleAdBlock = { on -> settingsViewModel.update { it.copy(adBlockEnabled = on) } },
-            javaScriptEnabled = settings.javaScriptEnabled,
             onToggleJavaScript = { on -> settingsViewModel.update { it.copy(javaScriptEnabled = on) } },
         )
     }

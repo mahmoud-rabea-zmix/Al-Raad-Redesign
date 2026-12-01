@@ -11,7 +11,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -39,17 +38,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.alraad.ui.browser.RedesignedBrowserScreen
+import com.alraad.ui.home.RedesignedHomeScreen
 import com.alraad.ui.library.LibraryItem
 import com.alraad.ui.library.RedesignedLibraryScreen
 import com.alraad.ui.player.RedesignedPlayerScreen
 import com.alraad.ui.player.StreamOption
 import com.alraad.ui.settings.RedesignedSettingsScreen
+import com.alraad.ui.settings.SettingsScreenState
 import com.alraad.ui.theme.AlRaadColors
 import com.alraad.ui.theme.AlRaadTheme
 
@@ -65,7 +66,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                AlRaadTheme(darkTheme = true) {
+                AlRaadTheme {
                     AlRaadApp(
                         isArabic = isArabic,
                         onToggleLanguage = { isArabic = it },
@@ -106,6 +107,12 @@ private val bottomTabs =
         RaadDestination.Settings,
     )
 
+private val sampleLibraryItems =
+    listOf(
+        LibraryItem("1", "Sample Movie", "Movies • 2024"),
+        LibraryItem("2", "Sample Series", "Series • S1 E1"),
+    )
+
 @Composable
 private fun AlRaadApp(
     isArabic: Boolean,
@@ -140,85 +147,118 @@ private fun AlRaadApp(
         },
         containerColor = AlRaadColors.Background,
     ) { innerPadding ->
-        NavHost(
+        AlRaadNavGraph(
             navController = navController,
-            startDestination = RaadDestination.Home.route,
+            isArabic = isArabic,
+            onToggleLanguage = onToggleLanguage,
             modifier =
                 Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-        ) {
-            composable(RaadDestination.Home.route) {
-                // TODO: Replace with your existing HomeScreen content,
-                // wrapped in AlRaadTheme. For now, reuse Library as placeholder
-                // so the app compiles before you wire Home.
-                RedesignedHomePlaceholder(
-                    onOpenBrowser = { navController.navigate(RaadDestination.Browser.route) },
-                    onOpenPlayer = { navController.navigate(RaadDestination.Player.route) },
-                )
-            }
-            composable(RaadDestination.Browser.route) {
-                RedesignedBrowserScreen(
-                    url = "https://example.com",
-                    progress = 1f,
-                    canGoBack = false,
-                    canGoForward = false,
-                    sniffedCount = 0,
-                    onBack = {},
-                    onForward = {},
-                    onReload = {},
-                    onUrlSubmit = {},
-                    onOpenSniffer = {},
-                    webViewContent = {
-                        // >>> KEEP YOUR EXISTING WebView HERE <<<
-                        // Do NOT replace WebView / sniffer logic.
-                        // Example: AndroidView(factory = { YourWebViewFactory(it) })
-                        Box(modifier = Modifier.fillMaxSize())
-                    },
-                )
-            }
-            composable(RaadDestination.Library.route) {
-                RedesignedLibraryScreen(
-                    items =
-                        listOf(
-                            LibraryItem("1", "Sample Movie", "Movies • 2024"),
-                            LibraryItem("2", "Sample Series", "Series • S1 E1"),
-                        ),
-                    onItemClick = { navController.navigate(RaadDestination.Player.route) },
-                    onOpenBrowser = { navController.navigate(RaadDestination.Browser.route) },
-                    onSearch = {},
-                )
-            }
-            composable(RaadDestination.Settings.route) {
-                RedesignedSettingsScreen(
-                    isArabic = isArabic,
-                    onToggleLanguage = onToggleLanguage,
-                    onOpenDiagnostics = {},
-                    versionName = com.alraad.app.BuildConfig.VERSION_NAME,
-                )
-            }
-            composable(RaadDestination.Player.route) {
-                RedesignedPlayerScreen(
-                    title = "Sample Title",
-                    isPlaying = true,
-                    positionMs = 0L,
-                    durationMs = 3_600_000L,
-                    streams =
-                        listOf(
-                            StreamOption("1", "Main Stream", "1080p", isDrm = false),
-                            StreamOption("2", "Backup", "720p", isDrm = true),
-                        ),
-                    selectedStreamId = "1",
-                    onPlayPause = {},
-                    onSeekTo = {},
-                    onSeekBy = {},
-                    onSelectStream = {},
-                    onBack = { navController.popBackStack() },
-                    onToggleFullscreen = {},
-                )
-            }
-        }
+        )
     }
+}
+
+@Composable
+private fun AlRaadNavGraph(
+    navController: NavHostController,
+    isArabic: Boolean,
+    onToggleLanguage: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    NavHost(
+        navController = navController,
+        startDestination = RaadDestination.Home.route,
+        modifier = modifier,
+    ) {
+        composable(RaadDestination.Home.route) { HomeRoute(navController = navController) }
+        composable(RaadDestination.Browser.route) { BrowserRoute() }
+        composable(RaadDestination.Library.route) { LibraryRoute(navController = navController) }
+        composable(RaadDestination.Settings.route) {
+            SettingsRoute(isArabic = isArabic, onToggleLanguage = onToggleLanguage)
+        }
+        composable(RaadDestination.Player.route) { PlayerRoute(navController = navController) }
+    }
+}
+
+@Composable
+private fun HomeRoute(navController: NavHostController) {
+    RedesignedHomeScreen(
+        items = sampleLibraryItems,
+        onItemClick = { navController.navigate(RaadDestination.Player.route) },
+        onOpenBrowser = { navController.navigate(RaadDestination.Browser.route) },
+        onSearch = { navController.navigate(RaadDestination.Browser.route) },
+    )
+}
+
+@Composable
+private fun BrowserRoute() {
+    RedesignedBrowserScreen(
+        url = "https://example.com",
+        progress = 1f,
+        canGoBack = false,
+        canGoForward = false,
+        sniffedCount = 0,
+        onBack = {},
+        onForward = {},
+        onReload = {},
+        onUrlSubmit = {},
+        onOpenSniffer = {},
+        webViewContent = {
+            // >>> KEEP YOUR EXISTING WebView HERE <<<
+            // Do NOT replace WebView / sniffer logic.
+            // Example: AndroidView(factory = { YourWebViewFactory(it) })
+            Box(modifier = Modifier.fillMaxSize())
+        },
+    )
+}
+
+@Composable
+private fun LibraryRoute(navController: NavHostController) {
+    RedesignedLibraryScreen(
+        items = sampleLibraryItems,
+        onItemClick = { navController.navigate(RaadDestination.Player.route) },
+        onOpenBrowser = { navController.navigate(RaadDestination.Browser.route) },
+        onSearch = {},
+    )
+}
+
+@Composable
+private fun SettingsRoute(
+    isArabic: Boolean,
+    onToggleLanguage: (Boolean) -> Unit,
+) {
+    RedesignedSettingsScreen(
+        state =
+            SettingsScreenState(
+                isArabic = isArabic,
+                versionName = com.alraad.app.BuildConfig.VERSION_NAME,
+            ),
+        onToggleLanguage = onToggleLanguage,
+        onOpenDiagnostics = {},
+    )
+}
+
+@Composable
+private fun PlayerRoute(navController: NavHostController) {
+    RedesignedPlayerScreen(
+        title = "Sample Title",
+        isPlaying = true,
+        positionMs = 0L,
+        durationMs = 3_600_000L,
+        streams =
+            listOf(
+                StreamOption("1", "Main Stream", "1080p", isDrm = false),
+                StreamOption("2", "Backup", "720p", isDrm = true),
+            ),
+        selectedStreamId = "1",
+        onPlayPause = {},
+        onSeekTo = {},
+        onSeekBy = {},
+        onSelectStream = {},
+        onBack = { navController.popBackStack() },
+        onToggleFullscreen = {},
+    )
 }
 
 @Composable
@@ -253,37 +293,5 @@ private fun AlRaadBottomBar(
                     ),
             )
         }
-    }
-}
-
-// Temporary placeholder — delete once you wire your real HomeScreen
-@Composable
-private fun RedesignedHomePlaceholder(
-    onOpenBrowser: () -> Unit,
-    onOpenPlayer: () -> Unit,
-) {
-    androidx.compose.foundation.layout.Column(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-    ) {
-        androidx.compose.material3.Text("Al-Raad", style = androidx.compose.material3.MaterialTheme.typography.displayLarge)
-        androidx.compose.foundation.layout
-            .Spacer(modifier = Modifier.height(12.dp))
-        androidx.compose.material3.Text(
-            // The real Home screen now lives in com.alraad.ui.home and is wired in
-            // AlRaadNavHost; this shell is only a standalone design preview.
-            "شاشة الرئيسية — المحتوى الحقيقي في com.alraad.ui.home.",
-            color = AlRaadColors.TextSecondary,
-        )
-        androidx.compose.foundation.layout
-            .Spacer(modifier = Modifier.height(16.dp))
-        com.alraad.ui.components
-            .AlRaadPrimaryButton("افتح المتصفح", onClick = onOpenBrowser)
-        androidx.compose.foundation.layout
-            .Spacer(modifier = Modifier.height(8.dp))
-        com.alraad.ui.components
-            .AlRaadSecondaryButton("افتح المشغّل", onClick = onOpenPlayer)
     }
 }

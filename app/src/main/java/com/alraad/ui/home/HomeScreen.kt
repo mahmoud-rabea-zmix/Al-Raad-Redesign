@@ -47,80 +47,97 @@ fun RedesignedHomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // Top bar: logo + search pill
-        item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    "الرعد",
-                    style = MaterialTheme.typography.displayLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedButton(
-                    onClick = onSearch,
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.height(48.dp),
-                ) {
-                    Icon(Icons.Default.Search, null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("ابحث")
-                }
-            }
-        }
+        item { HomeTopBar(onSearch = onSearch) }
 
         if (items.isEmpty()) {
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        Icons.Default.MovieFilter,
-                        null,
-                        tint = AlRaadColors.TextSecondary,
-                        modifier = Modifier.size(72.dp),
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text("لا توجد مقاطع محفوظة بعد", style = MaterialTheme.typography.titleLarge)
-                    Text("تصفّح واحفظ الفيديوهات لتظهر هنا", color = AlRaadColors.TextSecondary)
-                    Spacer(modifier = Modifier.height(16.dp))
-                    AlRaadPrimaryButton("افتح المتصفح", onClick = onOpenBrowser)
-                }
-            }
+            item { HomeEmptyState(onOpenBrowser = onOpenBrowser) }
         } else {
             // Hero: big featured card (first saved stream)
-            item {
-                Column {
-                    Text("الأبرز", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    val hero = items.first()
-                    PosterCard(
-                        title = hero.title,
-                        meta = hero.meta,
-                        posterUrl = hero.posterUrl,
-                        onClick = { onItemClick(hero) },
-                    )
-                }
-            }
+            item { HomeHeroSection(item = items.first(), onItemClick = onItemClick) }
             // Rail: continue watching
-            item {
-                Column {
-                    Text("متابعة المشاهدة", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(items) { item ->
-                            PosterCard(
-                                title = item.title,
-                                meta = item.meta,
-                                posterUrl = item.posterUrl,
-                                onClick = { onItemClick(item) },
-                                modifier = Modifier.width(160.dp),
-                            )
-                        }
-                    }
-                }
+            item { HomeContinueWatchingRail(items = items, onItemClick = onItemClick) }
+        }
+    }
+}
+
+@Composable
+private fun HomeTopBar(onSearch: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            "الرعد",
+            style = MaterialTheme.typography.displayLarge,
+            modifier = Modifier.weight(1f),
+        )
+        OutlinedButton(
+            onClick = onSearch,
+            shape = RoundedCornerShape(999.dp),
+            modifier = Modifier.height(48.dp),
+        ) {
+            Icon(Icons.Default.Search, null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("ابحث")
+        }
+    }
+}
+
+@Composable
+private fun HomeEmptyState(onOpenBrowser: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            Icons.Default.MovieFilter,
+            null,
+            tint = AlRaadColors.TextSecondary,
+            modifier = Modifier.size(72.dp),
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text("لا توجد مقاطع محفوظة بعد", style = MaterialTheme.typography.titleLarge)
+        Text("تصفّح واحفظ الفيديوهات لتظهر هنا", color = AlRaadColors.TextSecondary)
+        Spacer(modifier = Modifier.height(16.dp))
+        AlRaadPrimaryButton("افتح المتصفح", onClick = onOpenBrowser)
+    }
+}
+
+@Composable
+private fun HomeHeroSection(
+    item: LibraryItem,
+    onItemClick: (LibraryItem) -> Unit,
+) {
+    Column {
+        Text("الأبرز", style = MaterialTheme.typography.headlineSmall)
+        Spacer(modifier = Modifier.height(8.dp))
+        PosterCard(
+            title = item.title,
+            meta = item.meta,
+            posterUrl = item.posterUrl,
+            onClick = { onItemClick(item) },
+        )
+    }
+}
+
+@Composable
+private fun HomeContinueWatchingRail(
+    items: List<LibraryItem>,
+    onItemClick: (LibraryItem) -> Unit,
+) {
+    Column {
+        Text("متابعة المشاهدة", style = MaterialTheme.typography.headlineSmall)
+        Spacer(modifier = Modifier.height(8.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(items) { item ->
+                PosterCard(
+                    title = item.title,
+                    meta = item.meta,
+                    posterUrl = item.posterUrl,
+                    onClick = { onItemClick(item) },
+                    modifier = Modifier.width(160.dp),
+                )
             }
         }
     }
