@@ -58,8 +58,9 @@ class DataStoreSettingsRepository
                 prefs[userAgentMode] = settings.userAgentMode
                 prefs[defaultPlaybackSpeed] = settings.defaultPlaybackSpeed
                 prefs[subtitlesEnabled] = settings.subtitlesEnabled
-                if (settings.preferredQuality != null) {
-                    prefs[preferredQuality] = settings.preferredQuality
+                val quality = settings.preferredQuality
+                if (quality != null) {
+                    prefs[preferredQuality] = quality
                 } else {
                     prefs.remove(preferredQuality)
                 }
