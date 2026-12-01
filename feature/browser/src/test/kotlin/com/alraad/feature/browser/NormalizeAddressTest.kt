@@ -22,4 +22,10 @@ class NormalizeAddressTest {
         )
         assertEquals("https://www.google.com/search?q=open+ai", normalizeAddress("open ai"))
     }
+
+    @Test fun `blank and about-blank stay on the start page`() {
+        assertEquals("", normalizeAddress(""))
+        assertEquals("", normalizeAddress("   "))
+        assertEquals("", normalizeAddress("about:blank"))
+    }
 }

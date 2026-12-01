@@ -40,10 +40,11 @@ private val SCHEME_PREFIX = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://")
 
 private val DOMAIN_LIKE = Regex("^[^\\s]+\\.[^\\s]+$")
 
-/** Normalizes user input: real domains/URLs browse directly, anything else searches. */
+/** Normalizes user input: real domains/URLs browse directly, anything else searches. Blank input and the WebView's initial about:blank stay on the start page instead of searching for them. */
 fun normalizeAddress(input: String): String {
     val trimmed = input.trim()
     return when {
+        trimmed.isBlank() || trimmed.lowercase() == "about:blank" -> ""
         SCHEME_PREFIX.containsMatchIn(trimmed) -> trimmed
         DOMAIN_LIKE.containsMatchIn(trimmed) -> "https://$trimmed"
         else -> searchUrl(trimmed)
