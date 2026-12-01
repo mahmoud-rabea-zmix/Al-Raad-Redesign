@@ -99,8 +99,8 @@ class Media3PlayerController
         val playbackSpeed: StateFlow<Float> = _playbackSpeed
 
         /** Held subtitle preference, synced from the player's text selection. */
-        private val _subtitleLanguage = MutableStateFlow<String?>(null)
-        private val _subtitlesDisabled = MutableStateFlow(false)
+        private val heldSubtitleLanguage = MutableStateFlow<String?>(null)
+        private val heldSubtitlesDisabled = MutableStateFlow(false)
 
         /** Held resize mode (AspectRatioFrameLayout constant), re-applied after rebuilds. */
         private val _resizeMode = MutableStateFlow(AspectRatioFrameLayout.RESIZE_MODE_FIT)
@@ -285,7 +285,7 @@ class Media3PlayerController
         ) {
             if (_currentPlaybackRequest.value?.sources == request.sources) return
             _playbackSpeed.value = defaults.speed
-            _subtitlesDisabled.value = !defaults.subtitlesEnabled
+            heldSubtitlesDisabled.value = !defaults.subtitlesEnabled
             _qualityLimit.value = defaults.quality
         }
 
@@ -297,8 +297,8 @@ class Media3PlayerController
                     .setMaxVideoSize(Int.MAX_VALUE, quality?.maxHeight ?: Int.MAX_VALUE)
                     .setForceHighestSupportedBitrate(quality != null)
                     .apply {
-                        if (_subtitlesDisabled.value) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                        _subtitleLanguage.value?.let { setPreferredTextLanguage(it) }
+                        if (heldSubtitlesDisabled.value) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                        heldSubtitleLanguage.value?.let { setPreferredTextLanguage(it) }
                     }
                     .build()
             player.setPlaybackSpeed(_playbackSpeed.value)
@@ -357,11 +357,11 @@ class Media3PlayerController
             val textGroup = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT } ?: return
             val selected = (0 until textGroup.length).firstOrNull { textGroup.isTrackSelected(it) }
             if (selected == null) {
-                _subtitlesDisabled.value = true
-                _subtitleLanguage.value = null
+                heldSubtitlesDisabled.value = true
+                heldSubtitleLanguage.value = null
             } else {
-                _subtitlesDisabled.value = false
-                _subtitleLanguage.value = textGroup.getTrackFormat(selected).language
+                heldSubtitlesDisabled.value = false
+                heldSubtitleLanguage.value = textGroup.getTrackFormat(selected).language
             }
         }
 
@@ -379,8 +379,8 @@ class Media3PlayerController
                     positionMs = positionMs,
                     speed = _playbackSpeed.value,
                     qualityHeight = _qualityLimit.value?.maxHeight,
-                    subtitlesDisabled = _subtitlesDisabled.value,
-                    subtitleLanguage = _subtitleLanguage.value,
+                    subtitlesDisabled = heldSubtitlesDisabled.value,
+                    subtitleLanguage = heldSubtitleLanguage.value,
                     resizeMode = _resizeMode.value,
                 ),
             )
@@ -395,8 +395,8 @@ class Media3PlayerController
             val saved = sessionStore.load() ?: return null
             _playbackSpeed.value = saved.speed
             _qualityLimit.value = saved.qualityHeight?.let { QualityLimit(it) }
-            _subtitlesDisabled.value = saved.subtitlesDisabled
-            _subtitleLanguage.value = saved.subtitleLanguage
+            heldSubtitlesDisabled.value = saved.subtitlesDisabled
+            heldSubtitleLanguage.value = saved.subtitleLanguage
             _resizeMode.value = saved.resizeMode
             pendingResumePosition = saved.positionMs
             _currentStream.value = saved.request.selectedStream
