@@ -45,54 +45,61 @@ fun PosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     showPlayBadge: Boolean = true,
-    badgeText: String? = null // e.g. "1080p", "NEW", "DRM"
+    // e.g. "1080p", "NEW", "DRM"
+    badgeText: String? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, label = "posterScale")
 
     Column(
-        modifier = modifier
-            .scale(scale)
-            .clip(AlRaadShapes.Card)
-            .background(AlRaadColors.Surface)
-            .clickable(interactionSource = interaction, indication = null) { onClick() }
+        modifier =
+            modifier
+                .scale(scale)
+                .clip(AlRaadShapes.Card)
+                .background(AlRaadColors.Surface)
+                .clickable(interactionSource = interaction, indication = null) { onClick() },
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(AlRaadShapes.Poster)
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(AlRaadShapes.Poster),
         ) {
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(posterUrl)
-                    .crossfade(true)
-                    .build(),
+                model =
+                    ImageRequest
+                        .Builder(LocalContext.current)
+                        .data(posterUrl)
+                        .crossfade(true)
+                        .build(),
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
+                modifier = Modifier.matchParentSize(),
             )
             // Gradient: transparent -> #CC0B0F14 bottom
             Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color(0xCC0B0F14))
-                        )
-                    )
+                modifier =
+                    Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color(0xCC0B0F14)),
+                            ),
+                        ),
             )
             // Play badge — bottom-start (auto-mirrors in RTL)
             if (showPlayBadge) {
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(10.dp)
-                        .size(36.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(AlRaadColors.Primary),
-                    contentAlignment = Alignment.Center
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(10.dp)
+                            .size(36.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(AlRaadColors.Primary),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(20.dp))
                 }
@@ -102,13 +109,13 @@ fun PosterCard(
                 androidx.compose.material3.Surface(
                     modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                     color = if (badgeText.contains("DRM", ignoreCase = true)) AlRaadColors.Error else Color(0xCC000000),
-                    shape = AlRaadShapes.Chip
+                    shape = AlRaadShapes.Chip,
                 ) {
                     Text(
                         text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
             }
