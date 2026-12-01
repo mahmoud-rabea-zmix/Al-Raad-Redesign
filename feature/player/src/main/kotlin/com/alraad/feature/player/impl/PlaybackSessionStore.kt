@@ -97,12 +97,14 @@ internal class PlaybackSessionStore(context: Context) {
     private fun decode(raw: String): SavedPlaybackSession {
         val root = JSONObject(raw)
         val requestJson = root.getJSONObject("request")
-        val sources = requestJson.getJSONArray("sources").let { array ->
-            List(array.length()) { decodeStream(array.getJSONObject(it)) }
-        }
-        val subtitles = requestJson.getJSONArray("subtitles").let { array ->
-            List(array.length()) { decodeSubtitle(array.getJSONObject(it)) }
-        }
+        val sources =
+            requestJson.getJSONArray("sources").let { array ->
+                List(array.length()) { decodeStream(array.getJSONObject(it)) }
+            }
+        val subtitles =
+            requestJson.getJSONArray("subtitles").let { array ->
+                List(array.length()) { decodeSubtitle(array.getJSONObject(it)) }
+            }
         val request =
             PlaybackRequest(
                 sources = sources,
@@ -125,10 +127,12 @@ internal class PlaybackSessionStore(context: Context) {
     private fun decodeStream(json: JSONObject): StreamUrl =
         StreamUrl(
             url = json.getString("url"),
-            format = runCatching { StreamFormat.valueOf(json.optString("format", "UNKNOWN")) }
-                .getOrDefault(StreamFormat.UNKNOWN),
-            source = runCatching { StreamSource.valueOf(json.optString("source", "NETWORK")) }
-                .getOrDefault(StreamSource.NETWORK),
+            format =
+                runCatching { StreamFormat.valueOf(json.optString("format", "UNKNOWN")) }
+                    .getOrDefault(StreamFormat.UNKNOWN),
+            source =
+                runCatching { StreamSource.valueOf(json.optString("source", "NETWORK")) }
+                    .getOrDefault(StreamSource.NETWORK),
             headers = json.optJSONObject("headers")?.stringMap().orEmpty(),
             size = if (json.has("size")) json.optLong("size") else null,
             drmLicenseUrl = json.optString("drmLicenseUrl", null),
