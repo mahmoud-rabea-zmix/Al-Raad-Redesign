@@ -589,7 +589,7 @@ private fun PlayerSurface(
                 useController = true
                 // Deterministic initial scale: Fit from the first layout, so the
                 // first frames never render zoomed/cropped while dimensions settle.
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                this.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 this.player = player
                 playerView = this
                 setControllerVisibilityListener(
