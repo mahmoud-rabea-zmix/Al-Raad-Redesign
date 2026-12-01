@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AlRaad player console (Media3 1.5.1): custom exo_player_control_view.
+  Overrides the library layout by name; PlayerControlView wires every id below
+  itself (play/pause, prev/next, rew/ffwd, progress, position, duration,
+  settings), so no playback code changes. Optional views are omitted on
+  purpose: every lookup in PlayerControlView/LayoutManager is null-checked.
+  Root is <merge>: PlayerControlView inflates this into itself.
+  Containers are explicitly LTR so the control order never mirrors in RTL;
+  the Compose overlay above carries the RTL behaviour.
+  Icons come from drawables: play/pause/prev/next/rew/ffwd are set by
+  PlayerControlView from the exo_styled_controls_* drawables (overridden in
+  this module); settings uses alraad_ic_settings below.
+  Geometry notes (LayoutManager): exo_time must stay wrap_content, or the
+  minimal-mode width check always triggers; the deck is 120dp tall, which
+  exo_styled_bottom_bar_height mirrors (see res/values/dimens.xml) so the
+  hide-slide translations match, and exo_styled_progress_margin_bottom is 0dp
+  so the time bar gets no extra bottom margin inside the deck.
+-->
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+  <!-- Center cluster: one primary disc, seek discs, minimal skip buttons. -->
+  <LinearLayout
+      android:id="@id/exo_center_controls"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_gravity="center"
+      android:orientation="horizontal"
+      android:gravity="center_vertical"
+      android:layoutDirection="ltr">
+
+    <ImageButton
+        android:id="@id/exo_prev"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginEnd="10dp"
+        android:background="@android:color/transparent"
+        android:contentDescription="السابق"
+        android:padding="12dp" />
+
+    <ImageButton
+        android:id="@id/exo_rew"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/alraad_player_glass_circle"
+        android:contentDescription="إرجاع 5 ثوانٍ"
+        android:padding="14dp" />
+
+    <ImageButton
+        android:id="@id/exo_play_pause"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/alraad_player_primary_circle"
+        android:contentDescription="تشغيل"
+        android:padding="18dp" />
+
+    <ImageButton
+        android:id="@id/exo_ffwd"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:layout_marginEnd="10dp"
+        android:background="@drawable/alraad_player_glass_circle"
+        android:contentDescription="تقديم 15 ثانية"
+        android:padding="14dp" />
+
+    <ImageButton
+        android:id="@id/exo_next"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@android:color/transparent"
+        android:contentDescription="التالي"
+        android:padding="12dp" />
+  </LinearLayout>
+
+  <!-- Bottom deck: gradient console with the progress rail, times, settings. -->
+  <LinearLayout
+      android:id="@id/exo_bottom_bar"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_gravity="bottom"
+      android:orientation="vertical"
+      android:background="@drawable/alraad_player_deck_bg"
+      android:paddingStart="20dp"
+      android:paddingEnd="20dp"
+      android:paddingTop="20dp"
+      android:paddingBottom="12dp"
+      android:layoutDirection="ltr">
+
+    <androidx.media3.ui.DefaultTimeBar
+        android:id="@id/exo_progress"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:bar_height="6dp"
+        app:touch_target_height="40dp"
+        app:played_color="#FF3D2E"
+        app:scrubber_color="#FFC53D"
+        app:buffered_color="#26303C"
+        app:unplayed_color="#3A444F"
+        app:scrubber_enabled_size="14dp"
+        app:scrubber_dragged_size="18dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layoutDirection="ltr">
+
+      <LinearLayout
+          android:id="@id/exo_time"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:gravity="center_vertical"
+          android:layoutDirection="ltr">
+
+        <TextView
+            android:id="@id/exo_position"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text=" / "
+            android:textColor="#A8B3C0"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@id/exo_duration"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#A8B3C0"
+            android:textSize="13sp" />
+      </LinearLayout>
+
+      <Space
+          android:layout_width="0dp"
+          android:layout_height="0dp"
+          android:layout_weight="1" />
+
+      <ImageButton
+          android:id="@id/exo_settings"
+          android:layout_width="40dp"
+          android:layout_height="40dp"
+          android:background="@drawable/alraad_player_glass_circle"
+          android:contentDescription="الإعدادات"
+          android:padding="10dp"
+          android:src="@drawable/alraad_ic_settings" />
+    </LinearLayout>
+  </LinearLayout>
+</merge>

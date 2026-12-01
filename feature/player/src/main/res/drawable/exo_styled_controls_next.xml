@@ -1,0 +1,10 @@
+<!-- Overrides Media3's exo_styled_controls_next: right triangle + bar, white. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M16,6h2v12h-2z M4,6 L14,12 L4,18z" />
+</vector>

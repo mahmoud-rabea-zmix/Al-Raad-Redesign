@@ -1,0 +1,15 @@
+<!-- AlRaad settings icon: three sliders with knobs, white. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M4,7 H20 M4,12 H20 M4,17 H20" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M7.2,7 a1.8,1.8 0 1,1 3.6,0 a1.8,1.8 0 1,1 -3.6,0 M13.2,12 a1.8,1.8 0 1,1 3.6,0 a1.8,1.8 0 1,1 -3.6,0 M6.2,17 a1.8,1.8 0 1,1 3.6,0 a1.8,1.8 0 1,1 -3.6,0" />
+</vector>

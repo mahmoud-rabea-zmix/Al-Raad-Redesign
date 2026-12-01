@@ -15,16 +15,19 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Check
@@ -347,16 +350,43 @@ private fun PlayerControlsRow(
     menus: PlaybackMenus,
 ) {
     var qualityMenuOpen by remember { mutableStateOf(false) }
-    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        PlayerDisplayControlsRow(display, onEnterPip, menus)
-        PlayerSubtitleControlsRow(
-            controller = controller,
-            player = player,
-            subtitles = subtitles,
-            qualityMenuOpen = qualityMenuOpen,
-            onQualityMenuOpenChange = { qualityMenuOpen = it },
-        )
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PlayerGlassPill {
+            PlayerDisplayControlsRow(display, onEnterPip, menus)
+        }
+        PlayerGlassPill {
+            PlayerSubtitleControlsRow(
+                controller = controller,
+                player = player,
+                subtitles = subtitles,
+                qualityMenuOpen = qualityMenuOpen,
+                onQualityMenuOpenChange = { qualityMenuOpen = it },
+                menus = menus,
+            )
+        }
     }
+}
+
+/** Floating glass pill: the overlay's control container (Surface 72% + hairline). */
+@Composable
+private fun PlayerGlassPill(content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier =
+            Modifier
+                .background(AlRaadColors.Surface.copy(alpha = 0.72f), AlRaadShapes.Pill)
+                .border(1.dp, AlRaadColors.Border, AlRaadShapes.Pill)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        content()
+    }
+}
+
+/** Hairline divider between groups inside a pill. */
+@Composable
+private fun PlayerPillDivider() {
+    Box(modifier = Modifier.width(1.dp).height(24.dp).background(AlRaadColors.Border))
 }
 
 @Composable
@@ -365,31 +395,25 @@ private fun PlayerDisplayControlsRow(
     onEnterPip: () -> Unit,
     menus: PlaybackMenus,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = display.onToggleFullscreen) {
-            Icon(
-                if (display.fullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                contentDescription = if (display.fullscreen) "Exit fullscreen" else "Fullscreen",
-                tint = if (display.fullscreen) AlRaadColors.Primary else Color.White,
-            )
-        }
-        IconButton(onClick = onEnterPip) {
-            Icon(Icons.Default.PictureInPictureAlt, contentDescription = "Picture in picture", tint = Color.White)
-        }
-        IconButton(onClick = display.onToggleFill) {
-            Icon(
-                if (display.fillScreen) Icons.Default.FitScreen else Icons.Default.AspectRatio,
-                contentDescription = if (display.fillScreen) "Fit video inside screen" else "Fill screen",
-                tint = if (display.fillScreen) AlRaadColors.Primary else Color.White,
-            )
-        }
-        SpeedMenu(speed = menus.speed, onSelect = menus.onSelectSpeed)
-        SourceMenu(menus)
+    IconButton(onClick = display.onToggleFullscreen) {
+        Icon(
+            if (display.fullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+            contentDescription = if (display.fullscreen) "Exit fullscreen" else "Fullscreen",
+            tint = if (display.fullscreen) AlRaadColors.Primary else Color.White,
+        )
     }
+    IconButton(onClick = onEnterPip) {
+        Icon(Icons.Default.PictureInPictureAlt, contentDescription = "Picture in picture", tint = Color.White)
+    }
+    IconButton(onClick = display.onToggleFill) {
+        Icon(
+            if (display.fillScreen) Icons.Default.FitScreen else Icons.Default.AspectRatio,
+            contentDescription = if (display.fillScreen) "Fit video inside screen" else "Fill screen",
+            tint = if (display.fillScreen) AlRaadColors.Primary else Color.White,
+        )
+    }
+    PlayerPillDivider()
+    SpeedMenu(speed = menus.speed, onSelect = menus.onSelectSpeed)
 }
 
 @Composable
@@ -399,32 +423,29 @@ private fun PlayerSubtitleControlsRow(
     subtitles: SubtitleControls,
     qualityMenuOpen: Boolean,
     onQualityMenuOpenChange: (Boolean) -> Unit,
+    menus: PlaybackMenus,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(onClick = subtitles.onSelect, enabled = player != null) {
-            Text(
-                "الترجمة",
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-        TextButton(onClick = subtitles.onPickFile, enabled = player != null) {
-            Text(
-                "ملف ترجمة",
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-        QualityMenuButton(controller, qualityMenuOpen, onQualityMenuOpenChange)
+    TextButton(onClick = subtitles.onSelect, enabled = player != null) {
+        Text(
+            "الترجمة",
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
+    TextButton(onClick = subtitles.onPickFile, enabled = player != null) {
+        Text(
+            "ملف ترجمة",
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+    PlayerPillDivider()
+    QualityMenuButton(controller, qualityMenuOpen, onQualityMenuOpenChange)
+    SourceMenu(menus)
 }
 
 @Composable

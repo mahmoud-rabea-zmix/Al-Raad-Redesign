@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Media3 dimens overridden for the AlRaad player console (see
+  res/layout/exo_player_control_view.xml). The deck is 120dp tall
+  (20 top + 40 time bar + 8 gap + 40 times row + 12 bottom), so
+  exo_styled_bottom_bar_height mirrors it for the hide-slide translations,
+  and exo_styled_progress_margin_bottom is 0dp so the LayoutManager adds no
+  extra bottom margin to the time bar inside the deck.
+-->
+<resources>
+    <dimen name="exo_styled_bottom_bar_height">120dp</dimen>
+    <dimen name="exo_styled_progress_margin_bottom">0dp</dimen>
+</resources>
