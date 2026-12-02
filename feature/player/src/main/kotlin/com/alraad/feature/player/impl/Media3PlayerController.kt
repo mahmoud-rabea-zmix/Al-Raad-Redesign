@@ -26,6 +26,7 @@ import com.alraad.core.common.contracts.StreamFormat
 import com.alraad.core.common.contracts.StreamUrl
 import com.alraad.core.common.contracts.SubtitleTrack
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -68,6 +69,9 @@ class Media3PlayerController
         internal var playerFactory: (Context) -> ExoPlayer = { ctx -> ExoPlayer.Builder(ctx).build() }
 
         private val mediaRequestLogCount = AtomicInteger(0)
+
+        // Diagnostics only: on a 403, asks a hidden WebView for the same URL once per playback.
+        private val statusProbe = WebViewStatusProbe(context, logger)
 
         // Logs the headers of the first few media requests per playback (diagnostics only).
         private val logMediaRequest: (Uri, Map<String, String>) -> Unit = { uri, headers ->
@@ -208,6 +212,7 @@ class Media3PlayerController
         ) {
             try {
                 mediaRequestLogCount.set(0)
+                statusProbe.rearm()
                 val mediaSource =
                     PlaybackMediaSources.build(
                         request,
@@ -254,6 +259,9 @@ class Media3PlayerController
                             "message" to (error.message ?: ""),
                         ) + describePlaybackFailure(error),
                     )
+                    failingRequestOf(error)?.takeIf { it.responseCode == HTTP_FORBIDDEN }?.let { failed ->
+                        statusProbe.probe(failed.dataSpec.uri.toString(), failed.dataSpec.httpRequestHeaders["Referer"])
+                    }
                     onPlaybackError(error)
                 }
 
@@ -496,8 +504,63 @@ internal object PlaybackRequestHeaderRouter {
             }
         return ResolvingDataSource.Factory(upstreamFactory) { dataSpec ->
             val headers = headersForRequest(dataSpec.uri, stream.headers, subtitles, sourcePageUrl)
-            onRequestHeaders?.invoke(dataSpec.uri, headers)
-            dataSpec.buildUpon().setHttpRequestHeaders(headers).build()
+            val sent = if (isSubtitleRequest(dataSpec.uri, subtitles)) headers else withBrowserDefaults(dataSpec.uri, headers)
+            onRequestHeaders?.invoke(dataSpec.uri, sent)
+            dataSpec.buildUpon().setHttpRequestHeaders(sent).build()
+        }
+    }
+
+    internal fun isSubtitleRequest(
+        uri: Uri,
+        subtitles: List<SubtitleTrack>,
+    ): Boolean {
+        val requestedUrl = uri.normalizeScheme().toString()
+        return subtitles.any { Uri.parse(it.url).normalizeScheme().toString() == requestedUrl }
+    }
+
+    /**
+     * Adds the fetch headers a browser sends with a cross-origin media request (Accept-Language and
+     * Sec-Fetch-*), only when the captured set does not already carry them. WebView adds these below
+     * shouldInterceptRequest, so the sniffer never sees them.
+     */
+    internal fun withBrowserDefaults(
+        uri: Uri,
+        headers: Map<String, String>,
+    ): Map<String, String> {
+        val out = headers.toMutableMap()
+
+        fun absent(name: String) = out.keys.none { it.equals(name, ignoreCase = true) }
+        if (absent("Accept-Language")) out["Accept-Language"] = acceptLanguage()
+        if (absent("Sec-Fetch-Mode")) out["Sec-Fetch-Mode"] = "cors"
+        if (absent("Sec-Fetch-Dest")) out["Sec-Fetch-Dest"] = "empty"
+        if (absent("Sec-Fetch-Site")) out["Sec-Fetch-Site"] = fetchSite(uri, out)
+        return out
+    }
+
+    private fun acceptLanguage(): String {
+        val locale = Locale.getDefault()
+        val tag = locale.toLanguageTag()
+        val parts = mutableListOf(tag)
+        if (locale.language != tag) parts += "${locale.language};q=0.9"
+        if (locale.language != "en") parts += "en;q=0.8"
+        return parts.joinToString(",")
+    }
+
+    private fun fetchSite(
+        uri: Uri,
+        headers: Map<String, String>,
+    ): String {
+        val initiator =
+            headers.entries.firstOrNull { it.key.equals("Origin", true) || it.key.equals("Referer", true) }?.value
+        val from = initiator?.let { Uri.parse(it).host }.orEmpty().lowercase()
+        val to = uri.host.orEmpty().lowercase()
+
+        fun site(host: String) = host.split('.').takeLast(2).joinToString(".")
+        return when {
+            from.isEmpty() -> "none"
+            from == to -> "same-origin"
+            site(from) == site(to) -> "same-site"
+            else -> "cross-site"
         }
     }
 
@@ -546,6 +609,8 @@ internal object PlaybackRequestHeaderRouter {
 
 private const val MAX_LOGGED_MEDIA_REQUESTS = 12
 private const val MAX_CAUSE_DEPTH = 6
+private const val HTTP_FORBIDDEN = 403
+private const val MAX_LOGGED_BODY_CHARS = 300
 
 /**
  * Diagnostic view of the headers a media request is sent with. Cookie values are never
@@ -582,12 +647,25 @@ internal fun describePlaybackFailure(error: PlaybackException): Map<String, Stri
     return out
 }
 
+/** The first HTTP status failure in the cause chain, if any. */
+internal fun failingRequestOf(error: PlaybackException): HttpDataSource.InvalidResponseCodeException? {
+    var cause: Throwable? = error.cause
+    var depth = 0
+    while (cause != null && depth < MAX_CAUSE_DEPTH) {
+        if (cause is HttpDataSource.InvalidResponseCodeException) return cause
+        cause = cause.cause
+        depth++
+    }
+    return null
+}
+
 private fun describeHttpFailure(e: HttpDataSource.HttpDataSourceException): Map<String, String> {
     val out = linkedMapOf<String, String>()
     describeRequestHeaders(e.dataSpec.uri, e.dataSpec.httpRequestHeaders).forEach { (k, v) -> out["failing.$k"] = v }
     if (e is HttpDataSource.InvalidResponseCodeException) {
         out["httpStatus"] = e.responseCode.toString()
         out["httpStatusMessage"] = e.responseMessage.orEmpty()
+        out["responseBody"] = String(e.responseBody, Charsets.UTF_8).take(MAX_LOGGED_BODY_CHARS).replace('\n', ' ')
         val fields = e.headerFields
         out["responseSetCookiePresent"] = fields.keys.any { it.equals("Set-Cookie", ignoreCase = true) }.toString()
         out["responseHeaders"] =
