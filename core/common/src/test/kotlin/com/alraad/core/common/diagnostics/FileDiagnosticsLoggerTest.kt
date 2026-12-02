@@ -36,84 +36,88 @@ class FileDiagnosticsLoggerTest {
         tempDir.deleteRecursively()
     }
 
-    private fun logger(maxInMemory: Int = 10) =
-        FileDiagnosticsLogger(File(tempDir, "alraad.log"), scope, maxInMemory = maxInMemory)
+    private fun logger(maxInMemory: Int = 10) = FileDiagnosticsLogger(File(tempDir, "alraad.log"), scope, maxInMemory = maxInMemory)
 
     @Test
-    fun `capture lines survive a later ad-block flood`() = runBlocking {
-        val logger = logger(maxInMemory = 10)
-        logger.log(
-            DiagCategory.SNIFFER,
-            DiagLevel.INFO,
-            "Stream detected",
-            mapOf("url" to "https://cdn.example/video.m3u8"),
-        )
-        repeat(15) { index ->
+    fun `capture lines survive a later ad-block flood`() =
+        runBlocking {
+            val logger = logger(maxInMemory = 10)
             logger.log(
-                DiagCategory.ADBLOCK,
-                DiagLevel.DEBUG,
-                "Blocked",
-                mapOf("url" to "https://ads.example/$index"),
+                DiagCategory.SNIFFER,
+                DiagLevel.INFO,
+                "Stream detected",
+                mapOf("url" to "https://cdn.example/video.m3u8"),
             )
-        }
-
-        val visible = logger.observeLogs().first()
-        assertEquals(10, visible.size)
-        assertTrue(
-            visible.any {
-                it.category == DiagCategory.SNIFFER && it.message == "Stream detected"
-            },
-        )
-        assertTrue(logger.exportAsText().contains("Stream detected"))
-    }
-
-    @Test
-    fun `in-memory ring still drops the oldest non-capture lines`() = runBlocking {
-        val logger = logger(maxInMemory = 10)
-        repeat(15) { index ->
-            logger.log(
-                DiagCategory.ADBLOCK,
-                DiagLevel.DEBUG,
-                "Blocked",
-                mapOf("url" to "https://ads.example/$index"),
-            )
-        }
-
-        val visible = logger.observeLogs().first()
-        assertEquals(10, visible.size)
-        assertTrue(visible.none { it.details["url"] == "https://ads.example/0" })
-        assertTrue(visible.any { it.details["url"] == "https://ads.example/14" })
-    }
-
-    @Test
-    fun `reloading the file keeps capture lines`() = runBlocking {
-        val first = logger(maxInMemory = 10)
-        first.log(
-            DiagCategory.SNIFFER,
-            DiagLevel.INFO,
-            "Stream detected",
-            mapOf("url" to "https://cdn.example/video.m3u8"),
-        )
-        repeat(15) { index ->
-            first.log(
-                DiagCategory.ADBLOCK,
-                DiagLevel.DEBUG,
-                "Blocked",
-                mapOf("url" to "https://ads.example/$index"),
-            )
-        }
-        first.exportAsText()
-
-        val reloaded = logger(maxInMemory = 10)
-        val visible = withTimeout(5_000) {
-            reloaded.observeLogs().first {
-                it.any { entry -> entry.message == "Stream detected" }
+            repeat(15) { index ->
+                logger.log(
+                    DiagCategory.ADBLOCK,
+                    DiagLevel.DEBUG,
+                    "Blocked",
+                    mapOf("url" to "https://ads.example/$index"),
+                )
             }
+
+            val visible = logger.observeLogs().first()
+            assertEquals(10, visible.size)
+            assertTrue(
+                visible.any {
+                    it.category == DiagCategory.SNIFFER && it.message == "Stream detected"
+                },
+            )
+            assertTrue(logger.exportAsText().contains("Stream detected"))
         }
-        assertTrue(
-            visible.any {
-                it.category == DiagCategory.SNIFFER && it.message == "Stream detected"
-            },
-        )
-    }
+
+    @Test
+    fun `in-memory ring still drops the oldest non-capture lines`() =
+        runBlocking {
+            val logger = logger(maxInMemory = 10)
+            repeat(15) { index ->
+                logger.log(
+                    DiagCategory.ADBLOCK,
+                    DiagLevel.DEBUG,
+                    "Blocked",
+                    mapOf("url" to "https://ads.example/$index"),
+                )
+            }
+
+            val visible = logger.observeLogs().first()
+            assertEquals(10, visible.size)
+            assertTrue(visible.none { it.details["url"] == "https://ads.example/0" })
+            assertTrue(visible.any { it.details["url"] == "https://ads.example/14" })
+        }
+
+    @Test
+    fun `reloading the file keeps capture lines`() =
+        runBlocking {
+            val first = logger(maxInMemory = 10)
+            first.log(
+                DiagCategory.SNIFFER,
+                DiagLevel.INFO,
+                "Stream detected",
+                mapOf("url" to "https://cdn.example/video.m3u8"),
+            )
+            repeat(15) { index ->
+                first.log(
+                    DiagCategory.ADBLOCK,
+                    DiagLevel.DEBUG,
+                    "Blocked",
+                    mapOf("url" to "https://ads.example/$index"),
+                )
+            }
+            first.exportAsText()
+
+            val reloaded = logger(maxInMemory = 10)
+            val visible =
+                withTimeout(5_000) {
+                    reloaded.observeLogs().first {
+                        it.any { entry -> entry.message == "Stream detected" }
+                    }
+                }
+            assertTrue(
+                visible.any {
+                    it.category == DiagCategory.SNIFFER && it.message == "Stream detected"
+                },
+            )
+        }
 }
+
