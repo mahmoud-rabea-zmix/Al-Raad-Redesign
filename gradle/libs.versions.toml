@@ -22,6 +22,7 @@ androidxTestCore = "1.6.1"
 espresso = "3.6.1"
 turbine = "1.2.0"
 mockwebserver = "4.12.0"
+cronet = "119.6045.31"
 robolectric = "4.14.1"
 robolectric-android-all = "15-robolectric-12650502-i7"
 mockito = "5.14.2"
@@ -58,6 +59,8 @@ media3-common = { group = "androidx.media3", name = "media3-common", version.ref
 media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 media3-datasource = { group = "androidx.media3", name = "media3-datasource", version.ref = "media3" }
 media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
+media3-datasource-cronet = { group = "androidx.media3", name = "media3-datasource-cronet", version.ref = "media3" }
+cronet-embedded = { group = "org.chromium.net", name = "cronet-embedded", version.ref = "cronet" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
