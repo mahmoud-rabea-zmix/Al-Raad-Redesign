@@ -61,7 +61,7 @@ class FileDiagnosticsLogger(
             if (!logFile.exists()) return
             val rawLines = logFile.readLines()
             val loaded = rawLines.mapNotNull { parseLine(it) }
-            entries.value = loaded.takeLast(maxInMemory)
+            entries.value = trimEntries(loaded)
             // Migrate valid legacy/raw entries in place so secrets are not left
             // on disk after the new redaction policy is introduced.
             if (loaded.size == rawLines.count { it.isNotBlank() }) {
@@ -93,8 +93,24 @@ class FileDiagnosticsLogger(
                     details = details,
                 ),
             )
-        entries.update { (it + entry).takeLast(maxInMemory) }
+        entries.update { trimEntries(it + entry) }
         writer.enqueue(entry)
+    }
+
+    /**
+     * Trims the in-memory ring to [maxInMemory], but never evicts capture lines
+     * for ad-block noise: a browsing session emits thousands of DEBUG "Blocked"
+     * lines, which used to push "Stream detected" out of the on-screen log.
+     * The file itself is append-only and keeps everything.
+     */
+    private fun trimEntries(list: List<DiagEntry>): List<DiagEntry> {
+        if (list.size <= maxInMemory) return list
+        val snifferEntries = list.filter { it.category == DiagCategory.SNIFFER }
+        val otherEntries = list.filter { it.category != DiagCategory.SNIFFER }
+        val keepOthers = (maxInMemory - snifferEntries.size).coerceAtLeast(0)
+        return (otherEntries.takeLast(keepOthers) + snifferEntries)
+            .sortedBy { it.id }
+            .takeLast(maxInMemory)
     }
 
     override fun observeLogs(): Flow<List<DiagEntry>> = entries
