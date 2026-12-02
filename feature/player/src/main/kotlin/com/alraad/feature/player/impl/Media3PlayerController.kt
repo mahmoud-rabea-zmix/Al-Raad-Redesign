@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -25,6 +26,7 @@ import com.alraad.core.common.contracts.StreamFormat
 import com.alraad.core.common.contracts.StreamUrl
 import com.alraad.core.common.contracts.SubtitleTrack
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,6 +66,20 @@ class Media3PlayerController
          * by production wiring (Hilt keeps the default).
          */
         internal var playerFactory: (Context) -> ExoPlayer = { ctx -> ExoPlayer.Builder(ctx).build() }
+
+        private val mediaRequestLogCount = AtomicInteger(0)
+
+        // Logs the headers of the first few media requests per playback (diagnostics only).
+        private val logMediaRequest: (Uri, Map<String, String>) -> Unit = { uri, headers ->
+            if (mediaRequestLogCount.incrementAndGet() <= MAX_LOGGED_MEDIA_REQUESTS) {
+                logger.log(
+                    DiagCategory.PLAYER,
+                    DiagLevel.INFO,
+                    "Media request headers",
+                    describeRequestHeaders(uri, headers) + ("defaultUserAgent" to mediaUserAgent.toString()),
+                )
+            }
+        }
 
         // Last stream handed to play(), so the PLAYER nav route can render it.
         private val _currentStream = kotlinx.coroutines.flow.MutableStateFlow<StreamUrl?>(null)
@@ -191,7 +207,14 @@ class Media3PlayerController
             drmLicenseUrl: String?,
         ) {
             try {
-                val mediaSource = PlaybackMediaSources.build(request, drmLicenseUrl, userAgent = mediaUserAgent)
+                mediaRequestLogCount.set(0)
+                val mediaSource =
+                    PlaybackMediaSources.build(
+                        request,
+                        drmLicenseUrl,
+                        userAgent = mediaUserAgent,
+                        onRequestHeaders = logMediaRequest,
+                    )
                 player =
                     playerFactory(context).apply {
                         addListener(playerListener(request.selectedStream))
@@ -229,7 +252,7 @@ class Media3PlayerController
                             "url" to stream.url,
                             "code" to error.errorCodeName,
                             "message" to (error.message ?: ""),
-                        ),
+                        ) + describePlaybackFailure(error),
                     )
                     onPlaybackError(error)
                 }
@@ -465,6 +488,7 @@ internal object PlaybackRequestHeaderRouter {
         subtitles: List<SubtitleTrack>,
         sourcePageUrl: String? = null,
         userAgent: String? = null,
+        onRequestHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
     ): DataSource.Factory {
         val upstreamFactory =
             DefaultHttpDataSource.Factory().apply {
@@ -472,6 +496,7 @@ internal object PlaybackRequestHeaderRouter {
             }
         return ResolvingDataSource.Factory(upstreamFactory) { dataSpec ->
             val headers = headersForRequest(dataSpec.uri, stream.headers, subtitles, sourcePageUrl)
+            onRequestHeaders?.invoke(dataSpec.uri, headers)
             dataSpec.buildUpon().setHttpRequestHeaders(headers).build()
         }
     }
@@ -519,16 +544,78 @@ internal object PlaybackRequestHeaderRouter {
         )
 }
 
+private const val MAX_LOGGED_MEDIA_REQUESTS = 12
+private const val MAX_CAUSE_DEPTH = 6
+
+/**
+ * Diagnostic view of the headers a media request is sent with. Cookie values are never
+ * logged, only whether one was attached.
+ */
+internal fun describeRequestHeaders(
+    uri: Uri,
+    headers: Map<String, String>,
+): Map<String, String> {
+    fun valueOf(name: String): String = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value ?: "(none)"
+    return mapOf(
+        "url" to uri.toString(),
+        "headerNames" to headers.keys.sorted().joinToString(","),
+        "referer" to valueOf("Referer"),
+        "origin" to valueOf("Origin"),
+        "userAgentHeader" to valueOf("User-Agent"),
+        "cookieAttached" to headers.keys.any { it.equals("Cookie", ignoreCase = true) }.toString(),
+    )
+}
+
+/** Walks the cause chain of a playback failure and records the HTTP details when present. */
+internal fun describePlaybackFailure(error: PlaybackException): Map<String, String> {
+    val out = linkedMapOf<String, String>()
+    var cause: Throwable? = error.cause
+    var depth = 0
+    while (cause != null && depth < MAX_CAUSE_DEPTH) {
+        out["cause$depth"] = "${cause.javaClass.name}: ${cause.message.orEmpty()}"
+        if (cause is HttpDataSource.HttpDataSourceException) {
+            out.putAll(describeHttpFailure(cause))
+        }
+        cause = cause.cause
+        depth++
+    }
+    return out
+}
+
+private fun describeHttpFailure(e: HttpDataSource.HttpDataSourceException): Map<String, String> {
+    val out = linkedMapOf<String, String>()
+    describeRequestHeaders(e.dataSpec.uri, e.dataSpec.httpRequestHeaders).forEach { (k, v) -> out["failing.$k"] = v }
+    if (e is HttpDataSource.InvalidResponseCodeException) {
+        out["httpStatus"] = e.responseCode.toString()
+        out["httpStatusMessage"] = e.responseMessage.orEmpty()
+        val fields = e.headerFields
+        out["responseSetCookiePresent"] = fields.keys.any { it.equals("Set-Cookie", ignoreCase = true) }.toString()
+        out["responseHeaders"] =
+            fields
+                .filterKeys { it != null && !it.equals("Set-Cookie", ignoreCase = true) }
+                .entries
+                .joinToString("; ") { "${it.key}=${it.value.joinToString(",")}" }
+    }
+    return out
+}
+
 /** Builds the Media3 [MediaSource] for a request: format, DRM config, external subtitles. */
 internal object PlaybackMediaSources {
     fun build(
         request: PlaybackRequest,
         drmLicenseUrl: String?,
         userAgent: String? = null,
+        onRequestHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
     ): MediaSource {
         val stream = request.selectedStream
         val dataSourceFactory =
-            PlaybackRequestHeaderRouter.dataSourceFactory(stream, request.subtitles, request.sourcePageUrl, userAgent)
+            PlaybackRequestHeaderRouter.dataSourceFactory(
+                stream,
+                request.subtitles,
+                request.sourcePageUrl,
+                userAgent,
+                onRequestHeaders,
+            )
         val subtitleConfigurations =
             request.subtitles.map { track ->
                 MediaItem.SubtitleConfiguration.Builder(Uri.parse(track.url))
