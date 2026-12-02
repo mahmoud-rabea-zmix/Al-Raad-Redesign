@@ -60,6 +60,8 @@ dependencies {
     implementation(libs.media3.ui)
     implementation(libs.media3.datasource)
     implementation(libs.media3.datasource.okhttp)
+    implementation(libs.media3.datasource.cronet)
+    implementation(libs.cronet.embedded)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 }
