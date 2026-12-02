@@ -19,13 +19,15 @@ class FileDiagnosticsLoggerTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private fun TestScope.logger(file: File, maxInMemory: Int = 2000) =
-        FileDiagnosticsLogger(
-            file,
-            backgroundScope,
-            maxInMemory = maxInMemory,
-            ioDispatcher = StandardTestDispatcher(testScheduler),
-        )
+    private fun TestScope.logger(
+        file: File,
+        maxInMemory: Int = 2000,
+    ) = FileDiagnosticsLogger(
+        file,
+        backgroundScope,
+        maxInMemory = maxInMemory,
+        ioDispatcher = StandardTestDispatcher(testScheduler),
+    )
 
     @Test
     fun `entries persist redacted data and survive a fresh logger instance`() =
