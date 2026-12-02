@@ -6,6 +6,8 @@ import com.alraad.core.adblocker.impl.WebViewIntegrationHelper
 import com.alraad.core.common.contracts.AppSettings
 import com.alraad.core.common.contracts.Bookmark
 import com.alraad.core.common.contracts.BookmarksRepository
+import com.alraad.core.common.contracts.DiagCategory
+import com.alraad.core.common.contracts.DiagLevel
 import com.alraad.core.common.contracts.DiagnosticsLogger
 import com.alraad.core.common.contracts.HistoryEntry
 import com.alraad.core.common.contracts.HistoryRepository
@@ -114,17 +116,31 @@ class BrowserViewModel
 
         private val streamObservationListener =
             object : StreamObservationListener {
+                @Suppress("LongMethod")
                 override fun onStreamObserved(
                     stream: StreamUrl,
                     pageUrl: String?,
                     tabId: String?,
                 ) {
-                    if (pageUrl == null || tabId == null) return
+                    if (pageUrl == null || tabId == null) {
+                        logObservation(stream, pageUrl, tabId, "dropped", "missing page URL or tab id")
+                        return
+                    }
                     val sourcePage = pageUrl
                     val sourceTabId = tabId
                     val knownTab = tabManager.state.value.tabs.any { it.id == sourceTabId }
                     val onCurrentPage = sourcePage in currentPageUrlsByTab.value[sourceTabId].orEmpty()
-                    if (!knownTab || !onCurrentPage) return
+                    if (!knownTab || !onCurrentPage) {
+                        val knownPages = currentPageUrlsByTab.value[sourceTabId].orEmpty()
+                        val reason =
+                            if (!knownTab) {
+                                "tab not known to TabManager"
+                            } else {
+                                "page URL not in currentPageUrlsByTab (known pages: ${knownPages.size})"
+                            }
+                        logObservation(stream, sourcePage, sourceTabId, "dropped", reason)
+                        return
+                    }
                     val now = System.currentTimeMillis()
                     val sessionId = sessionForObservation(sourceTabId, now)
                     val pageTitle =
@@ -162,8 +178,29 @@ class BrowserViewModel
                             }
                         current + (sourceTabId to updated.takeLast(MAX_STREAMS_PER_TAB))
                     }
+                    logObservation(stream, sourcePage, sourceTabId, "accepted", "session=$sessionId")
                 }
             }
+
+        private fun logObservation(
+            stream: StreamUrl,
+            pageUrl: String?,
+            tabId: String?,
+            outcome: String,
+            reason: String,
+        ) {
+            diagnosticsLogger.log(
+                DiagCategory.SNIFFER,
+                DiagLevel.INFO,
+                "Stream observation $outcome",
+                mapOf(
+                    "url" to stream.url,
+                    "pageUrl" to (pageUrl ?: "none"),
+                    "tabId" to (tabId ?: "none"),
+                    "reason" to reason,
+                ),
+            )
+        }
 
         /** Session for this observation: the tab's current session, or a new one after a quiet gap. */
         private fun sessionForObservation(

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import com.alraad.core.common.contracts.StreamSource
+import com.alraad.feature.browser.R
 import com.alraad.feature.browser.sniffer.FetchXhrCaptureScript
 import com.alraad.feature.browser.sniffer.SnifferJsBridge
 import com.alraad.feature.browser.tabs.BrowserTab
@@ -68,70 +69,79 @@ fun BrowserWebView(
     val jsBridge = remember(environment.sniffer) { SnifferJsBridge(environment.sniffer) }
     val javaScriptEnabled = rememberUpdatedState(environment.settings.javaScriptEnabled)
     if (activeTab != null) {
-        // The pool's detachCallbacks() strips the clients when this screen leaves
-        // composition (section switch); the AndroidView factory was the only place
-        // that re-attached them, and it does not reliably re-run when the
-        // destination is restored (saveState/restoreState). Re-attach here too:
-        // update runs whenever the view re-enters composition, so the displayed
-        // WebView always carries the sniffer client.
+        // The pool's detachCallbacks() strips the clients when this screen
+        // leaves composition (section switch). The factory normally
+        // re-attaches them on return, but that is not guaranteed on every
+        // restore path, so update re-attaches as a safety net. The tag guard
+        // below keeps it from rebuilding a live client: rebuilding it would
+        // reset its per-client currentPageUrl mid-load and drop in-flight
+        // observations.
         val attachClients: (android.webkit.WebView) -> Unit = { webView ->
-            webView.webChromeClient =
-                PopupBlockingWebChromeClient(environment.diagnosticsLogger) { progress ->
-                    onProgressChange(progress / 100f)
-                }
-            webView.webViewClient =
-                environment.webViewIntegration.webViewClient(
-                    onNavigationRequested = { _, url ->
-                        jsBridge.clearPage()
-                        pageTabAssociator.recordRequest(activeTab.id, url)
-                    },
-                    onPageStart = { startedWebView, url ->
-                        jsBridge.clearPage()
-                        val page = pageTabAssociator.onPageStartedWithContext(url, activeTab.id)
-                        page.tabId?.let { id ->
-                            handlers.actions.onPageStarted(id, url, page.startsNewNavigation)
-                            if (tabs.state.value.activeTabId == id) {
-                                onLoadingChange(true)
-                                onProgressChange(0f)
-                            }
-                            if (javaScriptEnabled.value) {
-                                val token = jsBridge.bindPage(url, id)
-                                if (token.isNotEmpty()) {
-                                    runCatching { startedWebView.evaluateJavascript(FetchXhrCaptureScript.build(token), null) }
+            // Install once per attach cycle: the tag holds the exact client
+            // this WebView already carries. A fresh WebView (no tag) or a
+            // stripped one (tag != current client) gets a new client; an
+            // update while the client is still attached is a no-op.
+            val attached = webView.getTag(R.id.alraad_sniffer_client)
+            if (attached == null || attached !== webView.webViewClient) {
+                webView.webChromeClient =
+                    PopupBlockingWebChromeClient(environment.diagnosticsLogger) { progress ->
+                        onProgressChange(progress / 100f)
+                    }
+                webView.webViewClient =
+                    environment.webViewIntegration.webViewClient(
+                        onNavigationRequested = { _, url ->
+                            jsBridge.clearPage()
+                            pageTabAssociator.recordRequest(activeTab.id, url)
+                        },
+                        onPageStart = { startedWebView, url ->
+                            jsBridge.clearPage()
+                            val page = pageTabAssociator.onPageStartedWithContext(url, activeTab.id)
+                            page.tabId?.let { id ->
+                                handlers.actions.onPageStarted(id, url, page.startsNewNavigation)
+                                if (tabs.state.value.activeTabId == id) {
+                                    onLoadingChange(true)
+                                    onProgressChange(0f)
+                                }
+                                if (javaScriptEnabled.value) {
+                                    val token = jsBridge.bindPage(url, id)
+                                    if (token.isNotEmpty()) {
+                                        runCatching { startedWebView.evaluateJavascript(FetchXhrCaptureScript.build(token), null) }
+                                    }
                                 }
                             }
-                        }
-                    },
-                    onPageFinished = { finishedWebView ->
-                        finishedWebView.url?.let { url ->
-                            if (url == "about:blank") {
-                                finishedWebView.clearHistory()
-                                if (tabs.state.value.activeTabId == activeTab.id) {
-                                    onLoadingChange(false)
-                                    onProgressChange(1f)
+                        },
+                        onPageFinished = { finishedWebView ->
+                            finishedWebView.url?.let { url ->
+                                if (url == "about:blank") {
+                                    finishedWebView.clearHistory()
+                                    if (tabs.state.value.activeTabId == activeTab.id) {
+                                        onLoadingChange(false)
+                                        onProgressChange(1f)
+                                    }
+                                } else {
+                                    pageTabAssociator.markPageFinished(activeTab.id, url)
+                                    // This WebView owns the finish: a redirect changes the
+                                    // URL, so the URL->tab map can miss and must never be
+                                    // the only path that clears the loading bar.
+                                    val owner = pageTabAssociator.onPageFinished(url) ?: activeTab.id
+                                    if (owner == tabs.state.value.activeTabId) {
+                                        onLoadingChange(false)
+                                        onProgressChange(1f)
+                                    }
+                                    handlers.actions.onPageFinished(owner, url, finishedWebView.title ?: "")
                                 }
-                            } else {
-                                pageTabAssociator.markPageFinished(activeTab.id, url)
-                                // This WebView owns the finish: a redirect changes the
-                                // URL, so the URL->tab map can miss and must never be
-                                // the only path that clears the loading bar.
-                                val owner = pageTabAssociator.onPageFinished(url) ?: activeTab.id
-                                if (owner == tabs.state.value.activeTabId) {
-                                    onLoadingChange(false)
-                                    onProgressChange(1f)
-                                }
-                                handlers.actions.onPageFinished(owner, url, finishedWebView.title ?: "")
                             }
-                        }
-                    },
-                    onRequestObserved =
-                        createRequestObservedHandler(
-                            environment,
-                            pageTabAssociator,
-                            activeTab,
-                            handlers,
-                        ),
-                )
+                        },
+                        onRequestObserved =
+                            createRequestObservedHandler(
+                                environment,
+                                pageTabAssociator,
+                                activeTab,
+                                handlers,
+                            ),
+                    )
+                webView.setTag(R.id.alraad_sniffer_client, webView.webViewClient)
+            }
         }
         AndroidView(
             modifier = modifier.fillMaxSize(),

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tag key on a pooled WebView: holds the exact sniffer WebViewClient
+         installed by BrowserWebView.attachClients, so an update is a no-op
+         while the client is still attached and re-installs it only after
+         detachCallbacks() strips it. -->
+    <item name="alraad_sniffer_client" type="id" />
+</resources>
