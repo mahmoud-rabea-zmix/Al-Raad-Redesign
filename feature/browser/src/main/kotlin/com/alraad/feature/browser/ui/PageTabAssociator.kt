@@ -1,5 +1,6 @@
 package com.alraad.feature.browser.ui
 
+@Suppress("TooManyFunctions")
 class PageTabAssociator {
     private val pendingNavigationTabs = mutableListOf<Pair<String, String>>()
     private val pageTabIds =
