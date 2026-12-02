@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
  * newlines round-trip losslessly. Legacy v1 lines (no V2 marker, raw values) stay
  * readable. Export decodes entries while preserving only sanitized diagnostic content.
  */
+@Suppress("TooManyFunctions")
 class FileDiagnosticsLogger(
     private val logFile: File,
     private val scope: CoroutineScope,
@@ -61,7 +62,7 @@ class FileDiagnosticsLogger(
             if (!logFile.exists()) return
             val rawLines = logFile.readLines()
             val loaded = rawLines.mapNotNull { parseLine(it) }
-            entries.value = loaded.takeLast(maxInMemory)
+            entries.value = retainWithinLimit(loaded)
             // Migrate valid legacy/raw entries in place so secrets are not left
             // on disk after the new redaction policy is introduced.
             if (loaded.size == rawLines.count { it.isNotBlank() }) {
@@ -93,8 +94,26 @@ class FileDiagnosticsLogger(
                     details = details,
                 ),
             )
-        entries.update { (it + entry).takeLast(maxInMemory) }
+        entries.update { retainWithinLimit(it + entry) }
         writer.enqueue(entry)
+    }
+
+    /**
+     * Trims to [maxInMemory] by evicting the oldest non-SNIFFER entries first, so capture
+     * lines survive ADBLOCK/WEBVIEW noise. Only when nothing else is left does it drop SNIFFER lines.
+     */
+    private fun retainWithinLimit(all: List<DiagEntry>): List<DiagEntry> {
+        var excess = all.size - maxInMemory
+        if (excess <= 0) return all
+        val kept = ArrayList<DiagEntry>(maxInMemory)
+        for (entry in all) {
+            if (excess > 0 && entry.category != DiagCategory.SNIFFER) {
+                excess--
+            } else {
+                kept.add(entry)
+            }
+        }
+        return kept.takeLast(maxInMemory)
     }
 
     override fun observeLogs(): Flow<List<DiagEntry>> = entries
