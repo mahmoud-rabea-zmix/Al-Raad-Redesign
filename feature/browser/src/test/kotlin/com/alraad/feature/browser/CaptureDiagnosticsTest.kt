@@ -118,7 +118,10 @@ class CaptureDiagnosticsTest {
         )
     }
 
-    private fun fakeRequest(url: String, isMainFrame: Boolean): WebResourceRequest =
+    private fun fakeRequest(
+        url: String,
+        isMainFrame: Boolean,
+    ): WebResourceRequest =
         object : WebResourceRequest {
             override fun getUrl(): Uri = Uri.parse(url)
 
