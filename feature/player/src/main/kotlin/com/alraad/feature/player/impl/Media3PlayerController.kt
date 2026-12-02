@@ -74,6 +74,9 @@ class Media3PlayerController
         // Diagnostics only: on a 403, asks a hidden WebView for the same URL once per playback.
         private val statusProbe = WebViewStatusProbe(context, logger)
 
+        // Cronet (Chromium network stack) with an OkHttp fallback; logs the stack and protocol used.
+        private val httpStack = PlaybackHttpStack(context, logger)
+
         // Logs the headers of the first few media requests per playback (diagnostics only).
         private val logMediaRequest: (Uri, Map<String, String>) -> Unit = { uri, headers ->
             if (mediaRequestLogCount.incrementAndGet() <= MAX_LOGGED_MEDIA_REQUESTS) {
@@ -214,12 +217,14 @@ class Media3PlayerController
             try {
                 mediaRequestLogCount.set(0)
                 statusProbe.rearm()
+                httpStack.rearm()
                 val mediaSource =
                     PlaybackMediaSources.build(
                         request,
                         drmLicenseUrl,
                         userAgent = mediaUserAgent,
                         onRequestHeaders = logMediaRequest,
+                        upstream = httpStack::factory,
                     )
                 player =
                     playerFactory(context).apply {
@@ -501,11 +506,13 @@ internal object PlaybackRequestHeaderRouter {
         sourcePageUrl: String? = null,
         userAgent: String? = null,
         onRequestHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
+        upstream: ((String?) -> HttpDataSource.Factory)? = null,
     ): DataSource.Factory {
         val upstreamFactory =
-            OkHttpDataSource.Factory(httpClient).apply {
-                userAgent?.let { setUserAgent(it) }
-            }
+            upstream?.invoke(userAgent)
+                ?: OkHttpDataSource.Factory(httpClient).apply {
+                    userAgent?.let { setUserAgent(it) }
+                }
         return ResolvingDataSource.Factory(upstreamFactory) { dataSpec ->
             val headers = headersForRequest(dataSpec.uri, stream.headers, subtitles, sourcePageUrl)
             val sent = if (isSubtitleRequest(dataSpec.uri, subtitles)) headers else withBrowserDefaults(dataSpec.uri, headers)
@@ -688,6 +695,7 @@ internal object PlaybackMediaSources {
         drmLicenseUrl: String?,
         userAgent: String? = null,
         onRequestHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
+        upstream: ((String?) -> HttpDataSource.Factory)? = null,
     ): MediaSource {
         val stream = request.selectedStream
         val dataSourceFactory =
@@ -697,6 +705,7 @@ internal object PlaybackMediaSources {
                 request.sourcePageUrl,
                 userAgent,
                 onRequestHeaders,
+                upstream,
             )
         val subtitleConfigurations =
             request.subtitles.map { track ->
