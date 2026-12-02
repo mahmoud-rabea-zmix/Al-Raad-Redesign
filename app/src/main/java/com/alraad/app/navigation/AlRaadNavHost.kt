@@ -38,6 +38,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.alraad.app.BuildConfig
 import com.alraad.core.designsystem.theme.AlRaadColors
+import com.alraad.feature.browser.ui.BrowserCacheViewModel
 import com.alraad.feature.browser.ui.BrowserScreen
 import com.alraad.feature.browser.ui.BrowserViewModel
 import com.alraad.feature.library.settings.DiagnosticsScreen
@@ -343,7 +344,7 @@ private fun SettingsDestinationContent(
     onToggleLanguage: (Boolean) -> Unit,
 ) {
     val settingsViewModel: SettingsDiagnosticsViewModel = hiltViewModel()
-    val browserViewModel: BrowserViewModel = hiltViewModel()
+    val browserCacheViewModel: BrowserCacheViewModel = hiltViewModel()
     val settings by settingsViewModel.settings.collectAsState()
     RedesignedSettingsScreen(
         state =
@@ -365,7 +366,7 @@ private fun SettingsDestinationContent(
         onToggleSubtitles = { on -> settingsViewModel.update { it.copy(subtitlesEnabled = on) } },
         onSelectPreferredQuality = { quality -> settingsViewModel.update { it.copy(preferredQuality = quality) } },
         onSelectUserAgent = { mode -> settingsViewModel.update { it.copy(userAgentMode = mode) } },
-        onClearCache = { browserViewModel.clearBrowserCache() },
+        onClearCache = { browserCacheViewModel.clearBrowserCache() },
     )
 }
 
