@@ -10,9 +10,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
@@ -32,6 +32,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import okhttp3.OkHttpClient
 
 /** Settings defaults for a new video: starting speed, subtitles and quality cap. */
 data class PlaybackDefaults(
@@ -491,6 +492,9 @@ private fun Media3PlayerController.rebuildPreservingPlayback(update: (PlaybackRe
  * headers; video credentials stay on media/manifest/segment requests, never subtitles.
  */
 internal object PlaybackRequestHeaderRouter {
+    /** One client for all playback requests, so connections and HTTP/2 streams are reused. */
+    private val httpClient: OkHttpClient by lazy { OkHttpClient.Builder().build() }
+
     fun dataSourceFactory(
         stream: StreamUrl,
         subtitles: List<SubtitleTrack>,
@@ -499,7 +503,7 @@ internal object PlaybackRequestHeaderRouter {
         onRequestHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
     ): DataSource.Factory {
         val upstreamFactory =
-            DefaultHttpDataSource.Factory().apply {
+            OkHttpDataSource.Factory(httpClient).apply {
                 userAgent?.let { setUserAgent(it) }
             }
         return ResolvingDataSource.Factory(upstreamFactory) { dataSpec ->
