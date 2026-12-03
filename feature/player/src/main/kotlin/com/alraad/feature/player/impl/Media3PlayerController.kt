@@ -30,8 +30,14 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 /** Settings defaults for a new video: starting speed, subtitles and quality cap. */
@@ -40,6 +46,9 @@ data class PlaybackDefaults(
     val subtitlesEnabled: Boolean = true,
     val quality: Media3PlayerController.QualityLimit? = null,
 )
+
+/** How long a left-but-maybe-returning player stays built before it is released. */
+private const val KEEP_ALIVE_MS = 10 * 60 * 1000L
 
 /**
  * Media3-backed PlayerController (frozen contract). Every captured request header
@@ -61,6 +70,9 @@ class Media3PlayerController
         private val logger: DiagnosticsLogger,
     ) : PlayerController {
         private var player: ExoPlayer? = null
+
+        private val keepAliveScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        private var keepAliveReleaseJob: Job? = null
 
         /**
          * Test seam for player construction, so unit tests can force a deterministic
@@ -172,6 +184,8 @@ class Media3PlayerController
             quality: QualityLimit? = null,
             forceRebuild: Boolean = false,
         ) {
+            keepAliveReleaseJob?.cancel()
+            keepAliveReleaseJob = null
             val stream = request.selectedStream
             // Single-start guard: stream selection (the nav callback) and PlayerScreen's
             // own DisposableEffect both call play() for one tap; the second call for the
@@ -182,6 +196,8 @@ class Media3PlayerController
                 _playbackError.value == null
             ) {
                 logger.log(DiagCategory.PLAYER, DiagLevel.DEBUG, "Play already active", mapOf("url" to stream.url))
+                // Resume after a leavePlayer() pause; the kept-alive player makes this instant.
+                player?.playWhenReady = true
                 return
             }
             if (quality != null) _qualityLimit.value = quality
@@ -232,11 +248,6 @@ class Media3PlayerController
                 player =
                     playerFactory(context).apply {
                         addListener(playerListener(request.selectedStream))
-                        addAnalyticsListener(
-                            PlaybackDiagnosticsListener { message, details ->
-                                logger.log(DiagCategory.PLAYER, DiagLevel.INFO, message, details)
-                            },
-                        )
                         applyHeldPreferences(this)
                         setMediaSource(mediaSource)
                         prepare()
@@ -459,8 +470,27 @@ class Media3PlayerController
         }
 
         override fun release() {
+            keepAliveReleaseJob?.cancel()
+            keepAliveReleaseJob = null
             player?.release()
             player = null
+        }
+
+        /**
+         * Leaves the player route without a teardown: pauses, persists the position
+         * and releases only after [KEEP_ALIVE_MS]. Coming back to the same stream
+         * within that window hits the single-start guard in [play] and resumes
+         * instead of rebuilding the pipeline.
+         */
+        fun leavePlayer() {
+            keepAliveReleaseJob?.cancel()
+            player?.pause()
+            saveSessionPosition()
+            keepAliveReleaseJob =
+                keepAliveScope.launch {
+                    delay(KEEP_ALIVE_MS)
+                    release()
+                }
         }
 
         override fun stop() {
