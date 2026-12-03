@@ -111,7 +111,12 @@ class WebViewIntegrationHelper
                             headers.entries.firstOrNull { it.key.equals("Accept", true) }?.value,
                             headers.entries.firstOrNull { it.key.equals("X-Requested-With", true) }?.value,
                         )
-                    val blocked = runBlocking(Dispatchers.IO) { adBlocker.shouldBlock(url, currentPageUrl.orEmpty(), type) }
+                    // Fast path first: a primed OfflineAdBlocker answers without the
+                    // runBlocking hop that stalls the WebView interception thread.
+                    val blocked =
+                        (adBlocker as? OfflineAdBlocker)
+                            ?.shouldBlockFast(url, currentPageUrl.orEmpty(), type)
+                            ?: runBlocking(Dispatchers.IO) { adBlocker.shouldBlock(url, currentPageUrl.orEmpty(), type) }
                     if (blocked) {
                         return WebResourceResponse(
                             "text/plain",
