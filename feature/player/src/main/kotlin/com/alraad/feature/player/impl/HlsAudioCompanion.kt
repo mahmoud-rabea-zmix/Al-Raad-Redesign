@@ -257,17 +257,21 @@ internal class HlsAudioCompanionDataSourceFactory(
         try {
             val spec =
                 DataSpec.Builder().setUri(url).setHttpRequestHeaders(template.httpRequestHeaders).build()
-            String(readAll(spec), Charsets.UTF_8)
+            String(readAll(upstream, spec), Charsets.UTF_8)
         } catch (e: IOException) {
             val details = mapOf("url" to url, "error" to e.javaClass.simpleName)
             onEvent?.invoke("HLS audio companion probe failed", details)
             null
         }
 
-    private fun readAll(spec: DataSpec): ByteArray = DataSourceInputStream(upstream.createDataSource(), spec).use { it.readBytes() }
-
     private companion object {
         const val MAX_SIBLINGS = 4
         val MASTER_NAMES = listOf("playlist.m3u8", "master.m3u8", "index.m3u8", "manifest.m3u8")
     }
 }
+
+/** Reads a probe request through the upstream factory; file-level to keep the wrapper class under detekt's function budget. */
+private fun readAll(
+    upstream: DataSource.Factory,
+    spec: DataSpec,
+): ByteArray = DataSourceInputStream(upstream.createDataSource(), spec).use { it.readBytes() }
