@@ -166,6 +166,8 @@ class OfflineAdBlocker
 
         @Volatile private var enabledCache: Pair<Long, Boolean>? = null
 
+        @Volatile private var exceptionsCache: Pair<Long, Set<String>>? = null
+
         private suspend fun blockingEnabled(): Boolean {
             val now = clock()
             enabledCache?.let { if (now - it.first < 2_000) return it.second }
@@ -204,8 +206,10 @@ class OfflineAdBlocker
             resourceType: String,
         ): Boolean {
             val host = runCatching { URI(url).host?.lowercase() }.getOrNull()
+            val exceptions = store.exceptions()
+            exceptionsCache = clock() to exceptions
             val eligible =
-                host != null && blockingEnabled() && store.exceptions().none { host == it || host.endsWith(".$it") }
+                host != null && blockingEnabled() && exceptions.none { host == it || host.endsWith(".$it") }
             if (!eligible) return false
             ensureEngine()
             val blocked =
@@ -214,6 +218,35 @@ class OfflineAdBlocker
                     EngineStatus.NATIVE_UNAVAILABLE -> baselineIndex?.contains(host.orEmpty()) ?: false
                     else -> false
                 }
+            if (blocked) logger.log(DiagCategory.ADBLOCK, DiagLevel.DEBUG, "Blocked", mapOf("url" to url))
+            return blocked
+        }
+
+        /**
+         * Non-suspending best-effort check for the WebView interception thread:
+         * answers only when the enabled flag and the exceptions snapshot are fresh
+         * (primed by the suspending [shouldBlock], same 2s tolerance as the
+         * enabled-flag cache) and the engine is ready. Returns null when anything
+         * is not primed so the caller falls back to the suspending path.
+         */
+        @Suppress("ReturnCount") // every early out is the not-primed signal for the suspending fallback
+        fun shouldBlockFast(
+            url: String,
+            sourceUrl: String,
+            resourceType: String,
+        ): Boolean? {
+            val now = clock()
+            val enabled = enabledCache?.takeIf { now - it.first < 2_000 }?.second ?: return null
+            if (!enabled) return false
+            val host = runCatching { URI(url).host?.lowercase() }.getOrNull() ?: return false
+            val exceptions = exceptionsCache?.takeIf { now - it.first < 2_000 }?.second ?: return null
+            if (exceptions.any { host == it || host.endsWith(".$it") }) return false
+            val blocked =
+                when (engineStatus) {
+                    EngineStatus.READY, EngineStatus.BUILD_FAILED -> engine.query(url, sourceUrl, resourceType)
+                    EngineStatus.NATIVE_UNAVAILABLE -> baselineIndex?.contains(host)
+                    else -> null
+                } ?: return null
             if (blocked) logger.log(DiagCategory.ADBLOCK, DiagLevel.DEBUG, "Blocked", mapOf("url" to url))
             return blocked
         }
