@@ -4,6 +4,12 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -84,40 +90,7 @@ fun AlRaadNavHost(
     val currentRoute = backStackEntry?.destination?.route
     Scaffold(
         bottomBar = {
-            // Owner directive: the bottom bar hides while the player is on screen.
-            if (currentRoute != Routes.PLAYER) {
-                NavigationBar(
-                    containerColor = AlRaadColors.Surface,
-                    contentColor = AlRaadColors.TextSecondary,
-                ) {
-                    SECTIONS.forEach { section ->
-                        NavigationBarItem(
-                            selected = currentRoute == section.route,
-                            onClick = {
-                                navController.navigate(section.route) {
-                                    // saveState/restoreState are back on: the player session
-                                    // (request + position + speed + quality) is persisted,
-                                    // so a restored PLAYER entry rebuilds instead of
-                                    // landing on the "no stream selected" placeholder.
-                                    popUpTo(Routes.BROWSER) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(section.icon, contentDescription = section.label) },
-                            label = { Text(section.label) },
-                            colors =
-                                NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Color.White,
-                                    selectedTextColor = Color.White,
-                                    unselectedIconColor = AlRaadColors.TextSecondary,
-                                    unselectedTextColor = AlRaadColors.TextSecondary,
-                                    indicatorColor = AlRaadColors.Primary,
-                                ),
-                        )
-                    }
-                }
-            }
+            SectionBottomBar(currentRoute = currentRoute, navController = navController)
         },
     ) { padding ->
         NavHost(
@@ -131,6 +104,52 @@ fun AlRaadNavHost(
             historyBookmarksDestinations(navController)
             playerDestination()
             settingsDestination(navController, isArabic, onToggleLanguage)
+        }
+    }
+}
+
+/** Bottom bar across the sections; hides (animated) while the player is on screen. */
+@Composable
+private fun SectionBottomBar(
+    currentRoute: String?,
+    navController: NavHostController,
+) {
+    // Owner directive: the bottom bar hides while the player is on screen.
+    AnimatedVisibility(
+        visible = currentRoute != Routes.PLAYER,
+        enter = fadeIn(animationSpec = tween()) + slideInVertically(animationSpec = tween()) { it },
+        exit = fadeOut(animationSpec = tween()) + slideOutVertically(animationSpec = tween()) { it },
+    ) {
+        NavigationBar(
+            containerColor = AlRaadColors.Surface,
+            contentColor = AlRaadColors.TextSecondary,
+        ) {
+            SECTIONS.forEach { section ->
+                NavigationBarItem(
+                    selected = currentRoute == section.route,
+                    onClick = {
+                        navController.navigate(section.route) {
+                            // saveState/restoreState are back on: the player session
+                            // (request + position + speed + quality) is persisted,
+                            // so a restored PLAYER entry rebuilds instead of
+                            // landing on the "no stream selected" placeholder.
+                            popUpTo(Routes.BROWSER) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    icon = { Icon(section.icon, contentDescription = section.label) },
+                    label = { Text(section.label) },
+                    colors =
+                        NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = Color.White,
+                            unselectedIconColor = AlRaadColors.TextSecondary,
+                            unselectedTextColor = AlRaadColors.TextSecondary,
+                            indicatorColor = AlRaadColors.Primary,
+                        ),
+                )
+            }
         }
     }
 }
@@ -266,7 +285,13 @@ private fun NavGraphBuilder.historyBookmarksDestinations(navController: NavHostC
 }
 
 private fun NavGraphBuilder.playerDestination() {
-    composable(Routes.PLAYER) {
+    composable(
+        route = Routes.PLAYER,
+        enterTransition = { slideInVertically(animationSpec = tween()) { it } + fadeIn(animationSpec = tween()) },
+        exitTransition = { fadeOut(animationSpec = tween()) },
+        popEnterTransition = { fadeIn(animationSpec = tween()) },
+        popExitTransition = { slideOutVertically(animationSpec = tween()) { it } + fadeOut(animationSpec = tween()) },
+    ) {
         val playerViewModel: PlayerViewModel = hiltViewModel()
         val settingsViewModel: SettingsDiagnosticsViewModel = hiltViewModel()
         val settings by settingsViewModel.settings.collectAsState()
