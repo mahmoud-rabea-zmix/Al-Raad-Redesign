@@ -168,11 +168,15 @@ class VpnViewModel
 
         private fun countryNameFor(code: String?): String? =
             code?.let { wanted ->
-                servers.firstOrNull { it.countryCode.equals(wanted, ignoreCase = true) }
+                servers
+                    .firstOrNull { it.countryCode.equals(wanted, ignoreCase = true) }
                     ?.countryName
             }
 
-        private fun describe(status: VpnStatus, error: String?): String =
+        private fun describe(
+            status: VpnStatus,
+            error: String?,
+        ): String =
             when (status) {
                 VpnStatus.OFF -> "متوقف"
                 VpnStatus.CONNECTING -> "جارٍ الاتصال…"

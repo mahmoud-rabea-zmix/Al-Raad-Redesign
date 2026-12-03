@@ -81,7 +81,8 @@ class VpnController
             when (state) {
                 ConnectionState.CONNECTED -> setState(VpnStatus.CONNECTED)
                 ConnectionState.CONNECTING,
-                ConnectionState.READYFORCONNECT -> setState(VpnStatus.CONNECTING)
+                ConnectionState.READYFORCONNECT,
+                -> setState(VpnStatus.CONNECTING)
                 ConnectionState.DISCONNECTING -> {
                     if (_state.value.status == VpnStatus.CONNECTED) {
                         setState(VpnStatus.CONNECTING)
@@ -97,7 +98,10 @@ class VpnController
             }
         }
 
-        private fun setState(status: VpnStatus, error: String? = null) {
+        private fun setState(
+            status: VpnStatus,
+            error: String? = null,
+        ) {
             _state.value = VpnEngineState(status, error)
         }
 

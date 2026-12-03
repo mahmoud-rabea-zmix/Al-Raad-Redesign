@@ -17,7 +17,8 @@ object VpnGateParser {
     private const val IP_INDEX = 1
 
     fun parse(csv: String): List<VpnServer> =
-        csv.lineSequence()
+        csv
+            .lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("*") }
             .mapNotNull { line -> parseRow(line) }
@@ -40,7 +41,10 @@ object VpnGateParser {
     }
 
     /** Highest-score server overall (automatic/fastest) or within one country. */
-    fun selectServer(servers: List<VpnServer>, countryCode: String?): VpnServer? {
+    fun selectServer(
+        servers: List<VpnServer>,
+        countryCode: String?,
+    ): VpnServer? {
         val pool =
             if (countryCode.isNullOrBlank()) {
                 servers
