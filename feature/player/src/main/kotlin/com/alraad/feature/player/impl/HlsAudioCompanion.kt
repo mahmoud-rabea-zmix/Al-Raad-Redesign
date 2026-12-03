@@ -18,12 +18,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal object HlsAudioCompanion {
     private const val DEFAULT_BANDWIDTH = 2_000_000
     private const val FALLBACK_GROUP = "alraad-audio"
-    private const val STREAM_INF = "#EXT-X-STREAM-INF:"
+    const val STREAM_INF = "#EXT-X-STREAM-INF:"
     private const val MEDIA = "#EXT-X-MEDIA:"
     private val audioExtensions = listOf(".aac", ".m4a", ".mp3", ".ac3", ".ec3")
     private val groupIdRegex = Regex("GROUP-ID=\"([^\"]*)\"")
     private val uriRegex = Regex("URI=\"([^\"]*)\"")
-    private val audioRegex = Regex("AUDIO=\"([^\"]*)\"")
+    val audioRegex = Regex("AUDIO=\"([^\"]*)\"")
 
     fun isMultivariant(text: String): Boolean = text.contains("#EXT-X-STREAM-INF")
 
@@ -98,6 +98,34 @@ internal object HlsAudioCompanion {
                 "$attrs,AUDIO=\"$group\""
             }
         return (listOf("#EXTM3U") + media + "$STREAM_INF$withGroup" + videoUrl).joinToString("\n") + "\n"
+    }
+
+    /**
+     * Every variant of [master] with the audio group added to each, so the player can switch
+     * between qualities the way the site's own player does. URIs are made absolute, and the
+     * variant matching [videoUrl] is appended when the master omits it. Null when the master
+     * declares no usable audio rendition.
+     */
+    fun synthesizeAll(
+        master: String,
+        masterUrl: String,
+        videoUrl: String,
+    ): String? {
+        val selectedPath = pathOf(videoUrl)
+        val audio = audioRenditionLines(master, masterUrl).filterNot { it.contains(selectedPath) }
+        if (audio.isEmpty()) return null
+        val groups = audio.mapNotNull { groupIdRegex.find(it)?.groupValues?.get(1) }
+        val group = groups.firstOrNull() ?: FALLBACK_GROUP
+        val media = audio.filter { groupIdRegex.find(it)?.groupValues?.get(1) == group }
+        val variants = hlsVariantLines(master, masterUrl, videoUrl, group)
+        val selected =
+            if (variants.any { pathOf(it.substringAfterLast('\n')) == selectedPath }) {
+                emptyList()
+            } else {
+                val attrs = ensureAudioGroup("BANDWIDTH=$DEFAULT_BANDWIDTH", group)
+                listOf("$STREAM_INF$attrs\n$videoUrl")
+            }
+        return (listOf("#EXTM3U") + media + variants + selected).joinToString("\n") + "\n"
     }
 }
 
@@ -218,17 +246,9 @@ internal class HlsAudioCompanionDataSourceFactory(
     private fun masterCompanion(
         url: String,
         text: String,
-    ): String? {
-        val selectedPath = HlsAudioCompanion.pathOf(selectedUrl)
-        val audio =
-            text.takeIf { HlsAudioCompanion.isMultivariant(it) }
-                ?.let { HlsAudioCompanion.audioRenditionLines(it, url) }
-                ?.filterNot { it.contains(selectedPath) }
-        return audio?.takeIf { it.isNotEmpty() }?.let { lines ->
-            val attrs = HlsAudioCompanion.matchingVariantAttrs(text, url, selectedUrl)
-            HlsAudioCompanion.synthesize(selectedUrl, lines, attrs)
-        }
-    }
+    ): String? =
+        text.takeIf { HlsAudioCompanion.isMultivariant(it) }
+            ?.let { HlsAudioCompanion.synthesizeAll(it, url, selectedUrl) }
 
     /** Captured sibling playlists, the ones in the selected playlist's directory first. */
     private fun capturedSiblings(): List<String> {
@@ -275,3 +295,39 @@ private fun readAll(
     upstream: DataSource.Factory,
     spec: DataSpec,
 ): ByteArray = DataSourceInputStream(upstream.createDataSource(), spec).use { it.readBytes() }
+
+/** Every STREAM-INF variant of [master], with [group] on its attributes and an absolute URI. */
+private fun hlsVariantLines(
+    master: String,
+    masterUrl: String,
+    videoUrl: String,
+    group: String,
+): List<String> {
+    val lines = master.lines().map { it.trim() }
+    return lines.indices.mapNotNull { i ->
+        if (!lines[i].startsWith(HlsAudioCompanion.STREAM_INF)) return@mapNotNull null
+        val uri =
+            lines.drop(i + 1).firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+                ?: return@mapNotNull null
+        val resolved = HlsAudioCompanion.resolve(masterUrl, uri)
+        val url =
+            if (HlsAudioCompanion.pathOf(resolved) == HlsAudioCompanion.pathOf(videoUrl)) {
+                videoUrl
+            } else {
+                resolved
+            }
+        val attrs = ensureAudioGroup(lines[i].removePrefix(HlsAudioCompanion.STREAM_INF), group)
+        HlsAudioCompanion.STREAM_INF + attrs + "\n" + url
+    }
+}
+
+/** Sets AUDIO="[group]" on variant attributes, replacing an existing AUDIO entry. */
+private fun ensureAudioGroup(
+    attrs: String,
+    group: String,
+): String =
+    if (HlsAudioCompanion.audioRegex.containsMatchIn(attrs)) {
+        HlsAudioCompanion.audioRegex.replace(attrs) { "AUDIO=\"$group\"" }
+    } else {
+        "$attrs,AUDIO=\"$group\""
+    }
