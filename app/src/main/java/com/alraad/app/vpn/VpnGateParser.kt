@@ -26,18 +26,21 @@ object VpnGateParser {
 
     private fun parseRow(line: String): VpnServer? {
         val parts = line.split(",", limit = COLUMN_COUNT)
-        if (parts.size < COLUMN_COUNT) return null
-        val countryCode = parts[COUNTRY_CODE_INDEX].trim()
-        val config = parts[CONFIG_INDEX].trim()
-        if (countryCode.isEmpty() || config.isEmpty()) return null
-        return VpnServer(
-            hostName = parts[HOST_INDEX].trim(),
-            ip = parts[IP_INDEX].trim(),
-            score = parts[SCORE_INDEX].trim().toLongOrNull() ?: 0L,
-            countryCode = countryCode,
-            countryName = parts[COUNTRY_NAME_INDEX].trim(),
-            configBase64 = config,
-        )
+        val countryCode = parts.getOrNull(COUNTRY_CODE_INDEX)?.trim().orEmpty()
+        val config = parts.getOrNull(CONFIG_INDEX)?.trim().orEmpty()
+        val valid = parts.size >= COLUMN_COUNT && countryCode.isNotEmpty() && config.isNotEmpty()
+        return if (valid) {
+            VpnServer(
+                hostName = parts[HOST_INDEX].trim(),
+                ip = parts[IP_INDEX].trim(),
+                score = parts[SCORE_INDEX].trim().toLongOrNull() ?: 0L,
+                countryCode = countryCode,
+                countryName = parts[COUNTRY_NAME_INDEX].trim(),
+                configBase64 = config,
+            )
+        } else {
+            null
+        }
     }
 
     /** Highest-score server overall (automatic/fastest) or within one country. */
