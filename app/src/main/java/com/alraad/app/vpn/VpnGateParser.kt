@@ -3,13 +3,13 @@ package com.alraad.app.vpn
 /**
  * Parses the VPN Gate public server list (https://www.vpngate.net/api/iphone/).
  * Format: line 1 is `*vpn_servers`, then a `#`-prefixed header, data rows, and a
- * `*` footer. Each row has 15 comma-separated columns; the Message column
- * (index 13) can itself contain commas, so rows are split with limit 15 and the
- * OpenVPN config (base64) is always the last column (index 14).
+ * `*` footer. Each row has at least 15 comma-separated columns; the Message column
+ * (index 13) can itself contain commas, so the OpenVPN config (base64, which never
+ * contains commas) is always the last field of the row, however many commas the
+ * message adds. The columns before the message are read from the front.
  */
 object VpnGateParser {
     private const val COLUMN_COUNT = 15
-    private const val CONFIG_INDEX = 14
     private const val COUNTRY_CODE_INDEX = 6
     private const val COUNTRY_NAME_INDEX = 5
     private const val SCORE_INDEX = 2
@@ -25,9 +25,9 @@ object VpnGateParser {
             .toList()
 
     private fun parseRow(line: String): VpnServer? {
-        val parts = line.split(",", limit = COLUMN_COUNT)
+        val parts = line.split(",")
         val countryCode = parts.getOrNull(COUNTRY_CODE_INDEX)?.trim().orEmpty()
-        val config = parts.getOrNull(CONFIG_INDEX)?.trim().orEmpty()
+        val config = parts.last().trim()
         val valid = parts.size >= COLUMN_COUNT && countryCode.isNotEmpty() && config.isNotEmpty()
         return if (valid) {
             VpnServer(
