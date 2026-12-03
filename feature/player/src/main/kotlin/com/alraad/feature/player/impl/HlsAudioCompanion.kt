@@ -241,8 +241,7 @@ internal class HlsAudioCompanionDataSourceFactory(
             null
         }
 
-    private fun readAll(spec: DataSpec): ByteArray =
-        DataSourceInputStream(upstream.createDataSource(), spec).use { it.readBytes() }
+    private fun readAll(spec: DataSpec): ByteArray = DataSourceInputStream(upstream.createDataSource(), spec).use { it.readBytes() }
 
     private companion object {
         const val MAX_SIBLINGS = 4
