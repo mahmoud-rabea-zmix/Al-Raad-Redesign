@@ -225,6 +225,9 @@ class Media3PlayerController
                         userAgent = mediaUserAgent,
                         onRequestHeaders = logMediaRequest,
                         upstream = httpStack::factory,
+                        onDiagnostic = { message, details ->
+                            logger.log(DiagCategory.PLAYER, DiagLevel.INFO, message, details)
+                        },
                     )
                 player =
                     playerFactory(context).apply {
@@ -507,13 +510,23 @@ internal object PlaybackRequestHeaderRouter {
         userAgent: String? = null,
         onRequestHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
         upstream: ((String?) -> HttpDataSource.Factory)? = null,
+        siblingUrls: List<String> = emptyList(),
+        onDiagnostic: ((String, Map<String, String>) -> Unit)? = null,
     ): DataSource.Factory {
         val upstreamFactory =
             upstream?.invoke(userAgent)
                 ?: OkHttpDataSource.Factory(httpClient).apply {
                     userAgent?.let { setUserAgent(it) }
                 }
-        return ResolvingDataSource.Factory(upstreamFactory) { dataSpec ->
+        val isHls =
+            stream.format == StreamFormat.HLS || stream.url.substringBefore('?').endsWith(".m3u8", true)
+        val source: DataSource.Factory =
+            if (isHls) {
+                HlsAudioCompanionDataSourceFactory(upstreamFactory, stream.url, siblingUrls, onDiagnostic)
+            } else {
+                upstreamFactory
+            }
+        return ResolvingDataSource.Factory(source) { dataSpec ->
             val headers = headersForRequest(dataSpec.uri, stream.headers, subtitles, sourcePageUrl)
             val sent = if (isSubtitleRequest(dataSpec.uri, subtitles)) headers else withBrowserDefaults(dataSpec.uri, headers)
             onRequestHeaders?.invoke(dataSpec.uri, sent)
@@ -696,6 +709,7 @@ internal object PlaybackMediaSources {
         userAgent: String? = null,
         onRequestHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
         upstream: ((String?) -> HttpDataSource.Factory)? = null,
+        onDiagnostic: ((String, Map<String, String>) -> Unit)? = null,
     ): MediaSource {
         val stream = request.selectedStream
         val dataSourceFactory =
@@ -706,6 +720,8 @@ internal object PlaybackMediaSources {
                 userAgent,
                 onRequestHeaders,
                 upstream,
+                request.sources.map { it.url },
+                onDiagnostic,
             )
         val subtitleConfigurations =
             request.subtitles.map { track ->
