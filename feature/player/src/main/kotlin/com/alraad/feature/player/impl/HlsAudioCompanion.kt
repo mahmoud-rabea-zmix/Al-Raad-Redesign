@@ -182,19 +182,29 @@ internal class HlsAudioCompanionDataSourceFactory(
 
     private fun findCompanion(dataSpec: DataSpec): String? {
         var audioFallback: String? = null
-        val viaMaster =
-            candidates().asSequence()
-                .mapNotNull { url -> fetchQuietly(url, dataSpec)?.let { url to it } }
-                .mapNotNull { (url, text) ->
-                    if (audioFallback == null && HlsAudioCompanion.looksLikeAudioPlaylist(text, url)) {
-                        audioFallback = url
-                    }
-                    masterCompanion(url, text)
-                }.firstOrNull()
-        return viaMaster ?: audioFallback?.let { audioUrl ->
-            val line = HlsAudioCompanion.fallbackAudioLine(audioUrl)
-            HlsAudioCompanion.synthesize(selectedUrl, listOf(line), null)
+        for (url in capturedSiblings()) {
+            val text = fetchQuietly(url, dataSpec) ?: continue
+            if (audioFallback == null && HlsAudioCompanion.looksLikeAudioPlaylist(text, url)) {
+                audioFallback = url
+            }
+            masterCompanion(url, text)?.let { return it }
         }
+        // A captured audio playlist already pairs the stream. Probing guessed master names
+        // on top of it only burns failing requests (some CDNs answer unknown names with 400).
+        if (audioFallback != null) return fallbackMaster(audioFallback)
+        for (url in guessedMasterNames()) {
+            val text = fetchQuietly(url, dataSpec) ?: continue
+            if (audioFallback == null && HlsAudioCompanion.looksLikeAudioPlaylist(text, url)) {
+                audioFallback = url
+            }
+            masterCompanion(url, text)?.let { return it }
+        }
+        return audioFallback?.let { fallbackMaster(it) }
+    }
+
+    private fun fallbackMaster(audioUrl: String): String {
+        val line = HlsAudioCompanion.fallbackAudioLine(audioUrl)
+        return HlsAudioCompanion.synthesize(selectedUrl, listOf(line), null)
     }
 
     private fun masterCompanion(
@@ -212,19 +222,24 @@ internal class HlsAudioCompanionDataSourceFactory(
         }
     }
 
-    /** Captured sibling playlists first, then the usual master names next to the selected one. */
-    private fun candidates(): List<String> {
+    /** Captured sibling playlists, the ones in the selected playlist's directory first. */
+    private fun capturedSiblings(): List<String> {
+        val selectedPath = HlsAudioCompanion.pathOf(selectedUrl)
+        val directory = selectedPath.substringBeforeLast('/') + "/"
+        return siblingUrls
+            .filter { it != selectedUrl && HlsAudioCompanion.pathOf(it).endsWith(".m3u8", true) }
+            .distinct()
+            .sortedByDescending { HlsAudioCompanion.pathOf(it).startsWith(directory) }
+            .take(MAX_SIBLINGS)
+    }
+
+    /** The usual master names next to the selected playlist. */
+    private fun guessedMasterNames(): List<String> {
         val selectedPath = HlsAudioCompanion.pathOf(selectedUrl)
         val directory = selectedPath.substringBeforeLast('/') + "/"
         val query = selectedUrl.substringAfter('?', "").let { if (it.isEmpty()) "" else "?$it" }
-        val siblings =
-            siblingUrls
-                .filter { it != selectedUrl && HlsAudioCompanion.pathOf(it).endsWith(".m3u8", true) }
-                .take(MAX_SIBLINGS)
-        val guesses =
-            MASTER_NAMES.map { directory + it + query }
-                .filter { HlsAudioCompanion.pathOf(it) != selectedPath }
-        return (siblings + guesses).distinct()
+        return MASTER_NAMES.map { directory + it + query }
+            .filter { HlsAudioCompanion.pathOf(it) != selectedPath }
     }
 
     private fun fetchQuietly(
