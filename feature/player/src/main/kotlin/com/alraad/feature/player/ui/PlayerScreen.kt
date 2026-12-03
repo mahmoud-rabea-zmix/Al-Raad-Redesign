@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.FitScreen
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.PictureInPictureAlt
@@ -47,10 +46,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,9 +74,11 @@ import com.alraad.core.common.contracts.PlaybackRequest
 import com.alraad.core.designsystem.theme.AlRaadColors
 import com.alraad.core.designsystem.theme.AlRaadShapes
 import com.alraad.feature.player.impl.Media3PlayerController
+import com.alraad.feature.player.impl.PlaybackDefaults
 import com.alraad.feature.player.impl.externalSubtitleTrack
 import com.alraad.feature.player.impl.isActiveRequest
 import com.alraad.feature.player.impl.switchSource
+import kotlinx.coroutines.delay
 
 private val SPEEDS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 private const val SEEK_STEP_MS = 10_000L
@@ -112,12 +111,16 @@ internal fun seekTarget(
 fun PlayerScreen(
     controller: Media3PlayerController,
     playbackRequest: PlaybackRequest,
+    defaults: PlaybackDefaults = PlaybackDefaults(),
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val gestures = rememberPlayerGestureController()
-    var speed by remember { mutableFloatStateOf(1.0f) }
+    // Speed and resize mode live in the controller, so they survive the overlay
+    // hiding (a plain remember here died with it and reset to 1.0x / Fit).
+    val speed by controller.playbackSpeed.collectAsState()
+    val resizeMode by controller.resizeMode.collectAsState()
     var fullscreen by remember { mutableStateOf(false) }
     // Compose-observable handle: currentPlayer() is a plain field, so the player
     // created (or replaced) by play() is captured into state here, which schedules
@@ -127,15 +130,15 @@ fun PlayerScreen(
 
     FullscreenOrientationEffect(fullscreen)
     PauseOnStopEffect(controller)
-    var fillScreen by rememberFillScreenState()
+    PeriodicSessionSaveEffect(controller, player)
     // The custom overlay follows the Media3 controller: visible and hidden together,
     // so the subtitle/quality rows never stay on screen alone.
     val controllerVisible = remember { mutableStateOf(true) }
 
-    PlayRequestEffect(controller, playbackRequest) { player = it }
+    PlayRequestEffect(controller, playbackRequest, defaults) { player = it }
 
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
-        PlayerSurface(player = player, gestures = gestures, isRtl = isRtl, speed = speed, fillScreen = fillScreen) {
+        PlayerSurface(player = player, gestures = gestures, isRtl = isRtl, speed = speed, resizeMode = resizeMode) {
             controllerVisible.value = it
         }
         AnimatedVisibility(
@@ -153,8 +156,8 @@ fun PlayerScreen(
                             fullscreen = !fullscreen
                             gestures.setFullscreen(fullscreen)
                         },
-                        fillScreen = fillScreen,
-                        onToggleFill = { fillScreen = !fillScreen },
+                        resizeMode = resizeMode,
+                        onSelectResizeMode = controller::setResizeMode,
                     ),
                 onEnterPip = { gestures.enterPictureInPicture() },
                 player = player,
@@ -162,17 +165,16 @@ fun PlayerScreen(
                 menus =
                     PlaybackMenus(
                         speed = speed,
-                        onSelectSpeed = { option ->
-                            speed = option
-                            player?.setPlaybackSpeed(option)
-                        },
+                        onSelectSpeed = controller::setPlaybackSpeed,
                         sources = playbackRequest.sources,
                         selectedSourceIndex = playbackRequest.selectedSourceIndex,
                         onSelectSource = controller::switchSource,
                     ),
             )
         }
-        playbackError?.let { PlaybackErrorOverlay(message = it, isRtl = isRtl) }
+        playbackError?.let {
+            PlaybackErrorOverlay(message = it, isRtl = isRtl, onRetry = controller::retry)
+        }
     }
 }
 
@@ -181,9 +183,11 @@ fun PlayerScreen(
 private fun PlayRequestEffect(
     controller: Media3PlayerController,
     playbackRequest: PlaybackRequest,
+    defaults: PlaybackDefaults,
     onPlayerChanged: (Player?) -> Unit,
 ) {
     DisposableEffect(playbackRequest) {
+        controller.applyDefaults(playbackRequest, defaults)
         controller.play(playbackRequest)
         onPlayerChanged(controller.currentPlayer())
         onDispose {
@@ -239,17 +243,23 @@ private fun PlayerOverlayContent(
 private fun PlaybackErrorOverlay(
     message: String,
     isRtl: Boolean,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier.fillMaxSize().background(Color.Black).padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = (if (isRtl) "تعذر تشغيل البث\n" else "Playback failed\n") + message,
-            color = Color.White,
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(
+                text = (if (isRtl) "تعذر تشغيل البث\n" else "Playback failed\n") + message,
+                color = Color.White,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            androidx.compose.material3.Button(onClick = onRetry) {
+                Text(if (isRtl) "إعادة المحاولة" else "Retry")
+            }
+        }
     }
 }
 
@@ -293,13 +303,23 @@ private fun SpeedMenu(
     }
 }
 
-private val QUALITY_OPTIONS = listOf<Int?>(null, 1080, 720, 480)
+private val FALLBACK_QUALITY_OPTIONS = listOf<Int?>(null, 1080, 720, 480)
+
+/** Resize modes: fit shows the whole frame, fill stretches (no crop), zoom fills (crops). */
+private data class ResizeModeOption(val mode: Int, val label: String)
+
+private val RESIZE_MODE_OPTIONS =
+    listOf(
+        ResizeModeOption(AspectRatioFrameLayout.RESIZE_MODE_FIT, "ملاءمة"),
+        ResizeModeOption(AspectRatioFrameLayout.RESIZE_MODE_FILL, "تمديد"),
+        ResizeModeOption(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, "توسيع"),
+    )
 
 private data class DisplayControls(
     val fullscreen: Boolean,
     val onToggleFullscreen: () -> Unit,
-    val fillScreen: Boolean,
-    val onToggleFill: () -> Unit,
+    val resizeMode: Int,
+    val onSelectResizeMode: (Int) -> Unit,
 )
 
 @Composable
@@ -321,7 +341,9 @@ private fun rememberSubtitleControls(
     return SubtitleControls(
         onSelect = {
             player?.let { current ->
-                subtitleDialogBuilder(context, current).build().show()
+                val dialog = subtitleDialogBuilder(context, current).build()
+                dialog.setOnDismissListener { controller.rememberSubtitleSelection(current) }
+                dialog.show()
             }
         },
         onPickFile = { picker.launch(arrayOf("*/*")) },
@@ -406,15 +428,44 @@ private fun PlayerDisplayControlsRow(
     IconButton(onClick = onEnterPip) {
         Icon(Icons.Default.PictureInPictureAlt, contentDescription = "Picture in picture", tint = Color.White)
     }
-    IconButton(onClick = display.onToggleFill) {
-        Icon(
-            if (display.fillScreen) Icons.Default.FitScreen else Icons.Default.AspectRatio,
-            contentDescription = if (display.fillScreen) "Fit video inside screen" else "Fill screen",
-            tint = if (display.fillScreen) AlRaadColors.Primary else Color.White,
-        )
-    }
+    ResizeModeMenu(resizeMode = display.resizeMode, onSelect = display.onSelectResizeMode)
     PlayerPillDivider()
     SpeedMenu(speed = menus.speed, onSelect = menus.onSelectSpeed)
+}
+
+/** Labeled resize-mode menu: fit / fill / zoom, with the current mode checked. */
+@Composable
+private fun ResizeModeMenu(
+    resizeMode: Int,
+    onSelect: (Int) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Default.AspectRatio, contentDescription = "Resize mode", tint = Color.White)
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = AlRaadColors.SurfaceElevated,
+            shape = AlRaadShapes.Card,
+        ) {
+            RESIZE_MODE_OPTIONS.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    onClick = {
+                        onSelect(option.mode)
+                        open = false
+                    },
+                    trailingIcon = {
+                        if (option.mode == resizeMode) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = AlRaadColors.Primary)
+                        }
+                    },
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -455,7 +506,18 @@ private fun QualityMenuButton(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
 ) {
-    var selectedQuality by remember { mutableStateOf<Int?>(null) }
+    // The selection lives in the controller, so hiding the overlay (which
+    // disposes this composable) never resets it to Auto.
+    val selectedQuality by controller.qualityLimit.collectAsState()
+    val availableHeights by controller.availableVideoHeights.collectAsState()
+    // Offer only renditions the manifest actually carries; before the tracks
+    // load, fall back to the standard heights.
+    val options =
+        if (availableHeights.isNotEmpty()) {
+            listOf<Int?>(null) + availableHeights
+        } else {
+            FALLBACK_QUALITY_OPTIONS
+        }
     Box {
         TextButton(onClick = { onExpandedChange(true) }) {
             Text(
@@ -472,16 +534,15 @@ private fun QualityMenuButton(
             containerColor = AlRaadColors.SurfaceElevated,
             shape = AlRaadShapes.Card,
         ) {
-            QUALITY_OPTIONS.forEach { option ->
+            options.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(option?.let { "${it}p" } ?: "Auto") },
                     onClick = {
                         onExpandedChange(false)
-                        selectedQuality = option
                         controller.setQuality(option?.let { Media3PlayerController.QualityLimit(it) })
                     },
                     trailingIcon = {
-                        if (option == selectedQuality) {
+                        if (option == selectedQuality?.maxHeight) {
                             Icon(Icons.Default.Check, contentDescription = null, tint = AlRaadColors.Primary)
                         }
                     },
@@ -497,7 +558,7 @@ private fun PlayerSurface(
     gestures: PlayerGestureController,
     isRtl: Boolean,
     speed: Float,
-    fillScreen: Boolean,
+    resizeMode: Int,
     onControllerVisibilityChanged: (Boolean) -> Unit,
 ) {
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
@@ -529,7 +590,7 @@ private fun PlayerSurface(
                 useController = true
                 // Deterministic initial scale: Fit from the first layout, so the
                 // first frames never render zoomed/cropped while dimensions settle.
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                this.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 this.player = player
                 playerView = this
                 setControllerVisibilityListener(
@@ -541,8 +602,7 @@ private fun PlayerSurface(
         },
         update = { view ->
             if (view.player !== player) view.player = player
-            view.resizeMode =
-                if (fillScreen) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+            view.resizeMode = resizeMode
             styleTimeBar(view)
             player?.setPlaybackSpeed(speed)
         },
@@ -597,19 +657,32 @@ private fun PauseOnStopEffect(controller: Media3PlayerController) {
     DisposableEffect(lifecycleOwner) {
         val observer =
             LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP) controller.pause()
+                if (event == Lifecycle.Event.ON_STOP) {
+                    controller.saveSessionPosition()
+                    controller.pause()
+                }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 }
 
-/**
- * Display mode state: Fit keeps the whole frame inside the screen (default, prevents the
- * zoomed/cropped first frames); Fill fills the screen and may crop (owner items 1b/1c).
- */
+/** Saves the playback position every 10s while the player is on screen. */
 @Composable
-private fun rememberFillScreenState() = rememberSaveable { mutableStateOf(false) }
+private fun PeriodicSessionSaveEffect(
+    controller: Media3PlayerController,
+    player: Player?,
+) {
+    LaunchedEffect(player) {
+        if (player == null) return@LaunchedEffect
+        while (true) {
+            delay(SESSION_SAVE_INTERVAL_MS)
+            controller.saveSessionPosition()
+        }
+    }
+}
+
+private const val SESSION_SAVE_INTERVAL_MS = 10_000L
 
 /** Fullscreen means real landscape rotation; leaving the screen restores the default orientation. */
 @Composable
