@@ -164,7 +164,7 @@ internal class HlsAudioCompanionDataSourceFactory(
         }
 
     private fun playlistFor(dataSpec: DataSpec): ByteArray {
-        val bytes = readAll(dataSpec)
+        val bytes = readAll(upstream, dataSpec)
         val text = String(bytes, Charsets.UTF_8)
         val isMedia = HlsAudioCompanion.isMediaPlaylist(text)
         val selectedIsAudio = HlsAudioCompanion.looksLikeAudioPlaylist(text, selectedUrl)
