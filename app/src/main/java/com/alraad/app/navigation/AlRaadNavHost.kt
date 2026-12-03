@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -37,6 +39,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.alraad.app.BuildConfig
+import com.alraad.app.vpn.VpnViewModel
 import com.alraad.core.designsystem.theme.AlRaadColors
 import com.alraad.feature.browser.ui.BrowserScreen
 import com.alraad.feature.browser.ui.BrowserViewModel
@@ -344,7 +347,16 @@ private fun SettingsDestinationContent(
 ) {
     val settingsViewModel: SettingsDiagnosticsViewModel = hiltViewModel()
     val browserViewModel: BrowserViewModel = hiltViewModel()
+    val vpnViewModel: VpnViewModel = hiltViewModel()
     val settings by settingsViewModel.settings.collectAsState()
+    val vpnState by vpnViewModel.uiState.collectAsState()
+    val permissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            vpnViewModel.onPermissionResult(result.resultCode == Activity.RESULT_OK)
+        }
+    LaunchedEffect(vpnState.permissionIntent) {
+        vpnState.permissionIntent?.let { permissionLauncher.launch(it) }
+    }
     RedesignedSettingsScreen(
         state =
             SettingsScreenState(
@@ -356,6 +368,11 @@ private fun SettingsDestinationContent(
                 defaultPlaybackSpeed = settings.defaultPlaybackSpeed,
                 subtitlesEnabled = settings.subtitlesEnabled,
                 preferredQuality = settings.preferredQuality,
+                vpnEnabled = vpnState.enabled,
+                vpnStatusText = vpnState.statusText,
+                vpnCountryCode = vpnState.countryCode,
+                vpnCountryName = vpnState.countryName,
+                vpnCountries = vpnState.countries,
             ),
         onToggleLanguage = onToggleLanguage,
         onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
@@ -366,6 +383,9 @@ private fun SettingsDestinationContent(
         onSelectPreferredQuality = { quality -> settingsViewModel.update { it.copy(preferredQuality = quality) } },
         onSelectUserAgent = { mode -> settingsViewModel.update { it.copy(userAgentMode = mode) } },
         onClearCache = { browserViewModel.clearBrowserCache() },
+        onToggleVpn = { on -> vpnViewModel.toggleVpn(on) },
+        onSelectVpnCountry = { code -> vpnViewModel.selectCountry(code) },
+        onRefreshVpnServers = { vpnViewModel.refreshServers() },
     )
 }
 

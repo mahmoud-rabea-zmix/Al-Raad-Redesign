@@ -10,4 +10,9 @@ data class SettingsScreenState(
     val defaultPlaybackSpeed: Float = 1.0f,
     val subtitlesEnabled: Boolean = true,
     val preferredQuality: Int? = null,
+    val vpnEnabled: Boolean = false,
+    val vpnStatusText: String = "متوقف",
+    val vpnCountryCode: String? = null,
+    val vpnCountryName: String? = null,
+    val vpnCountries: List<Pair<String, String>> = emptyList(),
 )

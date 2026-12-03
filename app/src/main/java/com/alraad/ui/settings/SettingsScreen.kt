@@ -22,7 +22,10 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -61,6 +64,9 @@ fun RedesignedSettingsScreen(
     onSelectPreferredQuality: (Int?) -> Unit = {},
     onSelectUserAgent: (String) -> Unit = {},
     onClearCache: () -> Unit = {},
+    onToggleVpn: (Boolean) -> Unit = {},
+    onSelectVpnCountry: (String?) -> Unit = {},
+    onRefreshVpnServers: () -> Unit = {},
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("الإعدادات", style = MaterialTheme.typography.displayLarge) }
@@ -80,6 +86,14 @@ fun RedesignedSettingsScreen(
                 onToggleJavaScript = onToggleJavaScript,
                 onSelectUserAgent = onSelectUserAgent,
                 onClearCache = onClearCache,
+            )
+        }
+        item {
+            SettingsVpnSection(
+                state = state,
+                onToggleVpn = onToggleVpn,
+                onSelectVpnCountry = onSelectVpnCountry,
+                onRefreshVpnServers = onRefreshVpnServers,
             )
         }
         item { SettingsSupportSection(state = state, onOpenDiagnostics = onOpenDiagnostics) }
@@ -230,6 +244,68 @@ private fun SettingsBrowserSection(
             dismissButton = {
                 TextButton(onClick = { clearCacheDialogOpen = false }) { Text("إلغاء") }
             },
+        )
+    }
+}
+
+@Composable
+private fun SettingsVpnSection(
+    state: SettingsScreenState,
+    onToggleVpn: (Boolean) -> Unit,
+    onSelectVpnCountry: (String?) -> Unit,
+    onRefreshVpnServers: () -> Unit,
+) {
+    var countryDialogOpen by remember { mutableStateOf(false) }
+    SettingsSection(title = "الـ VPN") {
+        SettingsSwitchRow(
+            icon = Icons.Default.VpnKey,
+            title = "الـ VPN",
+            subtitle = state.vpnStatusText,
+            checked = state.vpnEnabled,
+            onChecked = onToggleVpn,
+        )
+        SettingsRow(
+            icon = Icons.Default.Public,
+            title = "الدولة",
+            subtitle = state.vpnCountryName ?: "تلقائي (الأسرع)",
+            onClick = { countryDialogOpen = true },
+        )
+        SettingsRow(
+            icon = Icons.Default.Refresh,
+            title = "تحديث السيرفرات",
+            subtitle =
+                if (state.vpnCountries.isEmpty()) {
+                    "جارٍ تحميل القائمة…"
+                } else {
+                    "${state.vpnCountries.size} دولة متاحة"
+                },
+            onClick = onRefreshVpnServers,
+        )
+        SettingsRow(
+            icon = Icons.Default.Info,
+            title = "مجاني عبر VPN Gate",
+            subtitle = "سيرفرات تطوعية — قد تكون بطيئة",
+            clickable = false,
+        )
+    }
+    if (countryDialogOpen) {
+        val autoLabel = "تلقائي (الأسرع)"
+        SettingsPickerDialog(
+            title = "الدولة",
+            options =
+                listOf(autoLabel to (state.vpnCountryCode == null)) +
+                    state.vpnCountries.map { it.second to (it.first == state.vpnCountryCode) },
+            onSelect = { label ->
+                onSelectVpnCountry(
+                    if (label == autoLabel) {
+                        null
+                    } else {
+                        state.vpnCountries.first { it.second == label }.first
+                    },
+                )
+                countryDialogOpen = false
+            },
+            onDismiss = { countryDialogOpen = false },
         )
     }
 }

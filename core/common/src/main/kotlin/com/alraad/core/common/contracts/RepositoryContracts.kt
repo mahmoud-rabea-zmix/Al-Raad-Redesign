@@ -35,6 +35,10 @@ data class AppSettings(
     val preferredQuality: Int? = null,
     /** Interface language: true = Arabic (RTL), false = English (LTR). */
     val isArabic: Boolean = true,
+    /** VPN switch intent from Settings; the tunnel itself is owned by VpnViewModel. */
+    val vpnEnabled: Boolean = false,
+    /** VPN Gate country code (e.g. "DE"); null means automatic (fastest server). */
+    val vpnCountryCode: String? = null,
 )
 
 interface HistoryRepository {

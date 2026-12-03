@@ -32,6 +32,8 @@ class DataStoreSettingsRepository
         private val subtitlesEnabled = booleanPreferencesKey("subtitles_enabled")
         private val preferredQuality = intPreferencesKey("preferred_quality")
         private val isArabic = booleanPreferencesKey("is_arabic")
+        private val vpnEnabled = booleanPreferencesKey("vpn_enabled")
+        private val vpnCountryCode = stringPreferencesKey("vpn_country_code")
 
         override fun observeSettings(): Flow<AppSettings> =
             context.settingsStore.data.map { prefs ->
@@ -46,6 +48,8 @@ class DataStoreSettingsRepository
                     subtitlesEnabled = prefs[subtitlesEnabled] ?: defaults.subtitlesEnabled,
                     preferredQuality = prefs[preferredQuality],
                     isArabic = prefs[isArabic] ?: defaults.isArabic,
+                    vpnEnabled = prefs[vpnEnabled] ?: defaults.vpnEnabled,
+                    vpnCountryCode = prefs[vpnCountryCode],
                 )
             }
 
@@ -65,6 +69,13 @@ class DataStoreSettingsRepository
                     prefs.remove(preferredQuality)
                 }
                 prefs[isArabic] = settings.isArabic
+                prefs[vpnEnabled] = settings.vpnEnabled
+                val country = settings.vpnCountryCode
+                if (country != null) {
+                    prefs[vpnCountryCode] = country
+                } else {
+                    prefs.remove(vpnCountryCode)
+                }
             }
         }
     }
