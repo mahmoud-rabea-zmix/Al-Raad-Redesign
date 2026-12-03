@@ -312,14 +312,15 @@ class BrowserViewModel
 
         /**
          * Starts playback of a selected stream with its captured request headers and page
-         * subtitles. Only the picked item's capture session rides along as manually
-         * switchable sources (T5); the picked item starts selected.
+         * subtitles. Every capture from the same page rides along as manually switchable
+         * sources (T5), across quiet-gap capture sessions, so the HLS audio companion also
+         * sees a master playlist captured in an earlier burst. The picked item starts selected.
          */
         fun playStream(item: DetectedStreamItem) {
             val pageStreams =
                 sortDetectedStreamItems(
                     streamsByTab.value[item.sourceTabId].orEmpty().filter {
-                        it.sourcePageUrl == item.sourcePageUrl && it.sessionId == item.sessionId
+                        it.sourcePageUrl == item.sourcePageUrl
                     },
                 )
             val selectedIndex = pageStreams.indexOfFirst { it.stream.url == item.stream.url }
