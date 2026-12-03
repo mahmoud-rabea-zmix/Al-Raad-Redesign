@@ -1,6 +1,7 @@
 package com.alraad.feature.player
 
 import android.net.Uri
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.test.core.app.ApplicationProvider
 import com.alraad.core.common.contracts.DiagCategory
 import com.alraad.core.common.contracts.DiagLevel
@@ -322,5 +323,54 @@ class Media3PlayerControllerTest {
         val secondPlayer = controller.currentPlayer()
         assertNotNull(secondPlayer)
         assert(secondPlayer !== firstPlayer) { "play() must replace the player so recomposition rebinding observes a change" }
+    }
+
+    @Test fun `quality speed and resize mode survive a source switch`() {
+        val hls =
+            StreamUrl(url = "https://cdn.example.com/a.m3u8", format = StreamFormat.HLS, source = StreamSource.NETWORK)
+        val mp4 =
+            StreamUrl(url = "https://cdn.example.com/v.mp4", format = StreamFormat.MP4, source = StreamSource.NETWORK)
+        controller.play(PlaybackRequest(sources = listOf(hls, mp4)))
+        controller.setQuality(Media3PlayerController.QualityLimit(720))
+        controller.setPlaybackSpeed(1.5f)
+        controller.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
+        controller.switchSource(1)
+
+        assertEquals(720, controller.qualityLimit.value?.maxHeight)
+        assertEquals(1.5f, controller.playbackSpeed.value!!, 0.001f)
+        assertEquals(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, controller.resizeMode.value)
+        assertEquals(1, controller.currentPlaybackRequest.value?.selectedSourceIndex)
+    }
+
+    @Test fun `session restores request speed and quality in a fresh controller`() {
+        val stream =
+            StreamUrl(url = "https://cdn.example.com/v.mp4", format = StreamFormat.MP4, source = StreamSource.NETWORK)
+        val request = PlaybackRequest(sources = listOf(stream))
+        controller.setQuality(Media3PlayerController.QualityLimit(720))
+        controller.setPlaybackSpeed(1.25f)
+        controller.play(request)
+
+        val fresh = Media3PlayerController(ApplicationProvider.getApplicationContext(), noopLogger)
+        try {
+            assertEquals(request, fresh.restoreSession())
+            assertEquals(720, fresh.qualityLimit.value?.maxHeight)
+            assertEquals(1.25f, fresh.playbackSpeed.value!!, 0.001f)
+        } finally {
+            fresh.stop()
+        }
+        controller.stop()
+    }
+
+    @Test fun `headersForRequest adds page referer and webview cookies when the stream carries none`() {
+        android.webkit.CookieManager.getInstance().setCookie("https://cdn.example.com", "session=abc")
+        val headers =
+            PlaybackRequestHeaderRouter.headersForRequest(
+                Uri.parse("https://cdn.example.com/v.m3u8"),
+                emptyMap(),
+                emptyList(),
+                sourcePageUrl = "https://page.example/watch",
+            )
+        assertEquals("https://page.example/watch", headers["Referer"])
+        assertEquals("session=abc", headers["Cookie"])
     }
 }

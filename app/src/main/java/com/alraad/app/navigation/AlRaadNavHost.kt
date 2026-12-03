@@ -3,11 +3,15 @@ package com.alraad.app.navigation
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -16,13 +20,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -31,56 +38,84 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
+import com.alraad.app.BuildConfig
+import com.alraad.app.vpn.VpnViewModel
+import com.alraad.core.designsystem.theme.AlRaadColors
 import com.alraad.feature.browser.ui.BrowserScreen
 import com.alraad.feature.browser.ui.BrowserViewModel
 import com.alraad.feature.library.settings.DiagnosticsScreen
 import com.alraad.feature.library.settings.SettingsDiagnosticsViewModel
-import com.alraad.feature.library.settings.SettingsScreen
 import com.alraad.feature.library.ui.BookmarksScreen
 import com.alraad.feature.library.ui.HistoryBookmarksViewModel
 import com.alraad.feature.library.ui.HistoryScreen
-import com.alraad.feature.library.ui.LibraryScreen
 import com.alraad.feature.library.ui.LibraryViewModel
+import com.alraad.feature.player.impl.Media3PlayerController
+import com.alraad.feature.player.impl.PlaybackDefaults
 import com.alraad.feature.player.ui.PlayerScreen
 import com.alraad.feature.player.ui.PlayerViewModel
+import com.alraad.ui.home.RedesignedHomeScreen
+import com.alraad.ui.library.LibraryItem
+import com.alraad.ui.library.RedesignedLibraryScreen
+import com.alraad.ui.settings.RedesignedSettingsScreen
+import com.alraad.ui.settings.SettingsScreenState
 
-private data class Section(val route: String, val label: String, val icon: ImageVector)
+private data class Section(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+)
 
 private val SECTIONS =
     listOf(
-        Section(Routes.BROWSER, "المتصفح", Icons.Filled.Home),
+        Section(Routes.HOME, "الرئيسية", Icons.Filled.Home),
+        Section(Routes.BROWSER, "المتصفح", Icons.Filled.Language),
         Section(Routes.LIBRARY, "المكتبة", Icons.Filled.PlayArrow),
         Section(Routes.HISTORY, "السجل", Icons.Filled.List),
         Section(Routes.BOOKMARKS, "الإشارات", Icons.Filled.Star),
         Section(Routes.SETTINGS, "الإعدادات", Icons.Filled.Settings),
     )
 
-/** Single-activity navigation: bottom bar across the five top-level sections. */
+/** Single-activity navigation: bottom bar across the six top-level sections. */
 @Composable
-fun AlRaadNavHost(navController: NavHostController) {
+fun AlRaadNavHost(
+    navController: NavHostController,
+    isArabic: Boolean,
+    onToggleLanguage: (Boolean) -> Unit,
+) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     Scaffold(
         bottomBar = {
             // Owner directive: the bottom bar hides while the player is on screen.
             if (currentRoute != Routes.PLAYER) {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = AlRaadColors.Surface,
+                    contentColor = AlRaadColors.TextSecondary,
+                ) {
                     SECTIONS.forEach { section ->
                         NavigationBarItem(
                             selected = currentRoute == section.route,
                             onClick = {
                                 navController.navigate(section.route) {
-                                    // No saveState/restoreState: restoring a saved PLAYER
-                                    // back-stack entry resurfaced the player route with a
-                                    // cleared selection (the "no stream selected" placeholder
-                                    // after section switches, owner finding 6). Section state
-                                    // survives in the TabManager singleton instead.
-                                    popUpTo(Routes.BROWSER)
+                                    // saveState/restoreState are back on: the player session
+                                    // (request + position + speed + quality) is persisted,
+                                    // so a restored PLAYER entry rebuilds instead of
+                                    // landing on the "no stream selected" placeholder.
+                                    popUpTo(Routes.BROWSER) { saveState = true }
                                     launchSingleTop = true
+                                    restoreState = true
                                 }
                             },
                             icon = { Icon(section.icon, contentDescription = section.label) },
                             label = { Text(section.label) },
+                            colors =
+                                NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Color.White,
+                                    selectedTextColor = Color.White,
+                                    unselectedIconColor = AlRaadColors.TextSecondary,
+                                    unselectedTextColor = AlRaadColors.TextSecondary,
+                                    indicatorColor = AlRaadColors.Primary,
+                                ),
                         )
                     }
                 }
@@ -92,12 +127,42 @@ fun AlRaadNavHost(navController: NavHostController) {
             startDestination = Routes.BROWSER,
             modifier = Modifier.padding(padding),
         ) {
+            homeDestination(navController)
             browserDestination(navController)
             libraryDestination(navController)
             historyBookmarksDestinations(navController)
             playerDestination()
-            settingsDestination(navController)
+            settingsDestination(navController, isArabic, onToggleLanguage)
         }
+    }
+}
+
+private fun NavGraphBuilder.homeDestination(navController: NavHostController) {
+    composable(Routes.HOME) {
+        val libraryViewModel: LibraryViewModel = hiltViewModel()
+        val playerViewModel: PlayerViewModel = hiltViewModel()
+        val streams by libraryViewModel.streams.collectAsState()
+        RedesignedHomeScreen(
+            items =
+                streams.map { saved ->
+                    LibraryItem(
+                        id = saved.id.toString(),
+                        title = saved.title,
+                        meta =
+                            saved.stream.format.name + " • " +
+                                (saved.sourcePageUrl?.let { Uri.parse(it).host } ?: saved.stream.url),
+                        posterUrl = saved.thumbnailUrl,
+                    )
+                },
+            onItemClick = { item ->
+                streams.firstOrNull { it.id.toString() == item.id }?.let { saved ->
+                    playerViewModel.controller.play(saved.stream)
+                    navController.navigate(Routes.PLAYER)
+                }
+            },
+            onOpenBrowser = { navController.navigate(Routes.BROWSER) },
+            onSearch = { navController.navigate(Routes.BROWSER) },
+        )
     }
 }
 
@@ -142,25 +207,27 @@ private fun NavGraphBuilder.libraryDestination(navController: NavHostController)
     composable(Routes.LIBRARY) {
         val libraryViewModel: LibraryViewModel = hiltViewModel()
         val playerViewModel: PlayerViewModel = hiltViewModel()
-        val context = LocalContext.current
-        LibraryScreen(
-            viewModel = libraryViewModel,
-            onPlay = { saved ->
-                playerViewModel.controller.play(saved.stream)
-                navController.navigate(Routes.PLAYER)
-            },
-            onCopyUrl = { saved ->
-                val clipboard =
-                    context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("stream url", saved.stream.url))
-            },
-            onOpenSource = { saved ->
-                saved.sourcePageUrl?.let { page ->
-                    context.startActivity(
-                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(page)),
+        val streams by libraryViewModel.streams.collectAsState()
+        RedesignedLibraryScreen(
+            items =
+                streams.map { saved ->
+                    LibraryItem(
+                        id = saved.id.toString(),
+                        title = saved.title,
+                        meta =
+                            saved.stream.format.name + " • " +
+                                (saved.sourcePageUrl?.let { Uri.parse(it).host } ?: saved.stream.url),
+                        posterUrl = saved.thumbnailUrl,
                     )
+                },
+            onItemClick = { item ->
+                streams.firstOrNull { it.id.toString() == item.id }?.let { saved ->
+                    playerViewModel.controller.play(saved.stream)
+                    navController.navigate(Routes.PLAYER)
                 }
             },
+            onOpenBrowser = { navController.navigate(Routes.BROWSER) },
+            onSearch = {},
         )
     }
 }
@@ -203,22 +270,40 @@ private fun NavGraphBuilder.historyBookmarksDestinations(navController: NavHostC
 private fun NavGraphBuilder.playerDestination() {
     composable(Routes.PLAYER) {
         val playerViewModel: PlayerViewModel = hiltViewModel()
+        val settingsViewModel: SettingsDiagnosticsViewModel = hiltViewModel()
+        val settings by settingsViewModel.settings.collectAsState()
         val playbackRequest by playerViewModel.controller.currentPlaybackRequest.collectAsState()
+        // After a process death the in-memory request is gone while the restored
+        // back stack still lands here: restore the saved session instead of the
+        // "no stream selected" placeholder.
+        LaunchedEffect(playbackRequest) {
+            if (playbackRequest == null) playerViewModel.controller.restoreSession()
+        }
         val current = playbackRequest
         if (current != null) {
-            PlayerScreen(controller = playerViewModel.controller, playbackRequest = current)
+            PlayerScreen(
+                controller = playerViewModel.controller,
+                playbackRequest = current,
+                defaults =
+                    PlaybackDefaults(
+                        speed = settings.defaultPlaybackSpeed,
+                        subtitlesEnabled = settings.subtitlesEnabled,
+                        quality = settings.preferredQuality?.let { Media3PlayerController.QualityLimit(it) },
+                    ),
+            )
         } else {
             PlaceholderScreen("لم يتم اختيار بث بعد")
         }
     }
 }
 
-private fun NavGraphBuilder.settingsDestination(navController: NavHostController) {
+private fun NavGraphBuilder.settingsDestination(
+    navController: NavHostController,
+    isArabic: Boolean,
+    onToggleLanguage: (Boolean) -> Unit,
+) {
     composable(Routes.SETTINGS) {
-        SettingsScreen(
-            viewModel = hiltViewModel<SettingsDiagnosticsViewModel>(),
-            onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
-        )
+        SettingsDestinationContent(navController, isArabic, onToggleLanguage)
     }
     composable(Routes.DIAGNOSTICS) {
         val context = LocalContext.current
@@ -233,7 +318,11 @@ private fun NavGraphBuilder.settingsDestination(navController: NavHostController
                             "تعذر التصدير، تم النسخ بدلًا منه / Export failed, copied instead"
                         ExportResult.FAILED -> "تعذر التصدير / Export failed"
                     }
-                message?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
+                message?.let {
+                    android.widget.Toast
+                        .makeText(context, it, android.widget.Toast.LENGTH_SHORT)
+                        .show()
+                }
             },
             onCopy = { text ->
                 val message =
@@ -242,10 +331,62 @@ private fun NavGraphBuilder.settingsDestination(navController: NavHostController
                         CopyResult.EMPTY -> "لا يوجد ما يُنسخ / Nothing to copy"
                         CopyResult.FAILED -> "تعذر النسخ / Copy failed"
                     }
-                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast
+                    .makeText(context, message, android.widget.Toast.LENGTH_SHORT)
+                    .show()
             },
         )
     }
+}
+
+@Composable
+private fun SettingsDestinationContent(
+    navController: NavHostController,
+    isArabic: Boolean,
+    onToggleLanguage: (Boolean) -> Unit,
+) {
+    val settingsViewModel: SettingsDiagnosticsViewModel = hiltViewModel()
+    val browserViewModel: BrowserViewModel = hiltViewModel()
+    val vpnViewModel: VpnViewModel = hiltViewModel()
+    val settings by settingsViewModel.settings.collectAsState()
+    val vpnState by vpnViewModel.uiState.collectAsState()
+    val permissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            vpnViewModel.onPermissionResult(result.resultCode == Activity.RESULT_OK)
+        }
+    LaunchedEffect(vpnState.permissionIntent) {
+        vpnState.permissionIntent?.let { permissionLauncher.launch(it) }
+    }
+    RedesignedSettingsScreen(
+        state =
+            SettingsScreenState(
+                isArabic = isArabic,
+                versionName = BuildConfig.VERSION_NAME,
+                adBlockEnabled = settings.adBlockEnabled,
+                javaScriptEnabled = settings.javaScriptEnabled,
+                userAgentMode = settings.userAgentMode,
+                defaultPlaybackSpeed = settings.defaultPlaybackSpeed,
+                subtitlesEnabled = settings.subtitlesEnabled,
+                preferredQuality = settings.preferredQuality,
+                vpnEnabled = vpnState.enabled,
+                vpnStatusText = vpnState.statusText,
+                vpnCountryCode = vpnState.countryCode,
+                vpnCountryName = vpnState.countryName,
+                vpnCountries = vpnState.countries,
+            ),
+        onToggleLanguage = onToggleLanguage,
+        onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
+        onToggleAdBlock = { on -> settingsViewModel.update { it.copy(adBlockEnabled = on) } },
+        onToggleJavaScript = { on -> settingsViewModel.update { it.copy(javaScriptEnabled = on) } },
+        onSelectDefaultSpeed = { speed -> settingsViewModel.update { it.copy(defaultPlaybackSpeed = speed) } },
+        onToggleSubtitles = { on -> settingsViewModel.update { it.copy(subtitlesEnabled = on) } },
+        onSelectPreferredQuality = { quality -> settingsViewModel.update { it.copy(preferredQuality = quality) } },
+        onSelectUserAgent = { mode -> settingsViewModel.update { it.copy(userAgentMode = mode) } },
+        onClearCache = { browserViewModel.clearBrowserCache() },
+        onToggleVpn = { on -> vpnViewModel.toggleVpn(on) },
+        onSelectVpnCountry = { code -> vpnViewModel.selectCountry(code) },
+        onRefreshVpnServers = { vpnViewModel.refreshServers() },
+    )
 }
 
 private tailrec fun Context.findActivity(): Activity? =

@@ -9,6 +9,7 @@ import com.alraad.core.common.contracts.DiagnosticsLogger
 import com.alraad.feature.browser.web.PopupBlockingWebChromeClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,5 +39,12 @@ class PopupBlockingWebChromeClientTest {
         assertFalse(client.onCreateWindow(webView, false, false, Message.obtain()))
         assertFalse(client.onCreateWindow(webView, false, true, Message.obtain()))
         assertFalse(client.onCreateWindow(webView, true, true, Message.obtain()))
+    }
+
+    @Test fun `forwards page progress to the listener`() {
+        var seen = -1
+        val client = PopupBlockingWebChromeClient(noopLogger) { seen = it }
+        client.onProgressChanged(WebView(ApplicationProvider.getApplicationContext()), 73)
+        assertEquals(73, seen)
     }
 }

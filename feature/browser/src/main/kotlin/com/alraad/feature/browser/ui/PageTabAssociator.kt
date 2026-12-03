@@ -1,5 +1,6 @@
 package com.alraad.feature.browser.ui
 
+@Suppress("TooManyFunctions")
 class PageTabAssociator {
     private val pendingNavigationTabs = mutableListOf<Pair<String, String>>()
     private val pageTabIds =
@@ -116,6 +117,24 @@ class PageTabAssociator {
 
     @Synchronized
     fun onPageFinished(url: String): String? = pageTabIds[url]
+
+    /**
+     * The page most recently associated with [tabId]. A client attached to an already-loaded
+     * WebView (screen re-entry) has no page URL of its own until the next navigation; this lets
+     * its observations keep the page they belong to instead of being dropped.
+     */
+    @Synchronized
+    fun currentPageForTab(tabId: String): String? = pageTabIds.entries.lastOrNull { it.value == tabId }?.key
+
+    /** Remember [pageUrl] as [tabId]'s page when no mapping exists yet. */
+    @Synchronized
+    fun rememberPage(
+        tabId: String,
+        pageUrl: String,
+    ) {
+        if (pageUrl.isBlank() || pageUrl == BLANK_URL) return
+        if (pageTabIds[pageUrl] == null) pageTabIds[pageUrl] = tabId
+    }
 
     @Synchronized
     fun tabIdForPage(url: String?): String? =

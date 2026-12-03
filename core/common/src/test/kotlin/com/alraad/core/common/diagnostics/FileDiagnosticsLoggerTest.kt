@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,8 +19,15 @@ class FileDiagnosticsLoggerTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private fun TestScope.logger(file: File) =
-        FileDiagnosticsLogger(file, backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+    private fun TestScope.logger(
+        file: File,
+        maxInMemory: Int = 2000,
+    ) = FileDiagnosticsLogger(
+        file,
+        backgroundScope,
+        maxInMemory = maxInMemory,
+        ioDispatcher = StandardTestDispatcher(testScheduler),
+    )
 
     @Test
     fun `entries persist redacted data and survive a fresh logger instance`() =
@@ -175,5 +183,77 @@ class FileDiagnosticsLoggerTest {
             val exported = logger.exportAsText()
             assertFalse(exported.contains("before"))
             assertTrue(exported.contains("after"))
+        }
+
+    @Test
+    fun `capture lines survive a later ad-block flood`() =
+        runTest {
+            val file = tmp.newFile("diag-flood.log")
+            val logger = logger(file, maxInMemory = 10)
+            logger.log(
+                DiagCategory.SNIFFER,
+                DiagLevel.INFO,
+                "Stream detected",
+                mapOf("url" to "https://cdn.example/video.m3u8"),
+            )
+            repeat(15) { index ->
+                logger.log(
+                    DiagCategory.ADBLOCK,
+                    DiagLevel.DEBUG,
+                    "Blocked",
+                    mapOf("url" to "https://ads.example/$index"),
+                )
+            }
+            val visible = logger.observeLogs().first()
+            assertEquals(10, visible.size)
+            assertTrue(visible.any { it.category == DiagCategory.SNIFFER && it.message == "Stream detected" })
+            assertTrue(logger.exportAsText().contains("Stream detected"))
+        }
+
+    @Test
+    fun `in-memory ring still drops the oldest non-capture lines`() =
+        runTest {
+            val file = tmp.newFile("diag-ring.log")
+            val logger = logger(file, maxInMemory = 10)
+            repeat(15) { index ->
+                logger.log(
+                    DiagCategory.ADBLOCK,
+                    DiagLevel.DEBUG,
+                    "Blocked",
+                    mapOf("url" to "https://ads.example/$index"),
+                )
+            }
+            val visible = logger.observeLogs().first()
+            assertEquals(10, visible.size)
+            assertTrue(visible.none { it.details["url"] == "https://ads.example/0" })
+            assertTrue(visible.any { it.details["url"] == "https://ads.example/14" })
+        }
+
+    @Test
+    fun `reloading the file keeps capture lines`() =
+        runTest {
+            val file = tmp.newFile("diag-reload.log")
+            val first = logger(file, maxInMemory = 10)
+            first.log(
+                DiagCategory.SNIFFER,
+                DiagLevel.INFO,
+                "Stream detected",
+                mapOf("url" to "https://cdn.example/a.m3u8"),
+            )
+            repeat(15) { index ->
+                first.log(
+                    DiagCategory.ADBLOCK,
+                    DiagLevel.DEBUG,
+                    "Blocked",
+                    mapOf("url" to "https://ads.example/$index"),
+                )
+            }
+            first.exportAsText()
+            val reloaded = logger(file, maxInMemory = 10)
+            val visible =
+                withTimeout(5_000) {
+                    reloaded.observeLogs().first { entries -> entries.any { it.message == "Stream detected" } }
+                }
+            assertTrue(visible.any { it.category == DiagCategory.SNIFFER && it.message == "Stream detected" })
         }
 }

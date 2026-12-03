@@ -16,6 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.alraad.core.common.contracts.StreamUrl
+import com.alraad.core.designsystem.theme.AlRaadColors
+import com.alraad.core.designsystem.theme.AlRaadShapes
 
 /** Speed menu plus manual source switching (T5). */
 internal data class PlaybackMenus(
@@ -41,7 +43,12 @@ internal fun SourceMenu(menus: PlaybackMenus) {
                 softWrap = false,
             )
         }
-        DropdownMenu(expanded = sourceMenuOpen, onDismissRequest = { sourceMenuOpen = false }) {
+        DropdownMenu(
+            expanded = sourceMenuOpen,
+            onDismissRequest = { sourceMenuOpen = false },
+            containerColor = AlRaadColors.SurfaceElevated,
+            shape = AlRaadShapes.Card,
+        ) {
             menus.sources.forEachIndexed { index, source ->
                 DropdownMenuItem(
                     text = { Text(sourceLabel(source)) },
@@ -51,7 +58,7 @@ internal fun SourceMenu(menus: PlaybackMenus) {
                     },
                     trailingIcon = {
                         if (index == menus.selectedSourceIndex) {
-                            Icon(Icons.Default.Check, contentDescription = null)
+                            Icon(Icons.Default.Check, contentDescription = null, tint = AlRaadColors.Primary)
                         }
                     },
                 )

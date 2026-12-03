@@ -125,11 +125,42 @@ class StreamSniffer
             pageUrl: String? = null,
             tabId: String? = null,
         ): StreamUrl? {
-            if (StreamFormatDetector.isStream(url, contentType)) {
+            val matched = StreamFormatDetector.isStream(url, contentType)
+            logEvaluation(url, contentType, matched, source, pageUrl, tabId)
+            if (matched) {
                 return detectStream(url, headers, contentType, source, pageUrl, tabId)
             }
             if (isLicenseRequest(url)) onDrmLicenseObserved(url, headers, pageUrl, tabId)
             return null
+        }
+
+        private fun logEvaluation(
+            url: String,
+            contentType: String?,
+            matched: Boolean,
+            source: StreamSource,
+            pageUrl: String?,
+            tabId: String?,
+        ) {
+            logger.log(
+                DiagCategory.SNIFFER,
+                DiagLevel.INFO,
+                "isStream evaluation",
+                mapOf(
+                    "url" to url,
+                    "contentType" to (contentType ?: "none"),
+                    "result" to matched.toString(),
+                    "reason" to
+                        if (matched) {
+                            "matched stream extension or content type"
+                        } else {
+                            "rejected: no stream extension or content type match"
+                        },
+                    "source" to source.name,
+                    "pageUrl" to (pageUrl ?: "none"),
+                    "tabId" to (tabId ?: "none"),
+                ),
+            )
         }
 
         private fun detectStream(

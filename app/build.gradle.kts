@@ -40,12 +40,16 @@ android {
 
     buildFeatures {
         compose = true
+        // BuildConfig.VERSION_NAME is shown in the redesigned Settings screen.
+        buildConfig = true
     }
 }
 
 dependencies {
     implementation(projects.core.common)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.coil.compose)
+    implementation(libs.compose.material.icons)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.navigation.compose)
@@ -56,6 +60,8 @@ dependencies {
     implementation(projects.feature.library)
     implementation(projects.feature.player)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.tim.openvpn)
+    implementation(libs.tim.basevpnprotocols)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.compose.bom))
@@ -63,6 +69,7 @@ dependencies {
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
+    implementation(libs.compose.ui.text.google.fonts)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.compose.bom))

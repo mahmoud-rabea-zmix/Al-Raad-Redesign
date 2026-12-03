@@ -5,6 +5,7 @@ import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.alraad.feature.browser.R
 
 /**
  * Keeps one WebView per live tab for the lifetime of the singleton TabManager.
@@ -83,7 +84,20 @@ class BrowserWebViewPool(context: Context) {
         views.values.forEach { webView ->
             webView.webViewClient = WebViewClient()
             webView.webChromeClient = WebChromeClient()
+            webView.setTag(R.id.alraad_sniffer_client, null)
         }
+    }
+
+    /**
+     * Clears the HTTP cache, form data and DOM storage of every pooled tab.
+     * Cookies are kept: they are credentials, not cache.
+     */
+    fun clearAllCaches() {
+        views.values.forEach { webView ->
+            webView.clearCache(true)
+            webView.clearFormData()
+        }
+        android.webkit.WebStorage.getInstance().deleteAllData()
     }
 
     fun clear() {

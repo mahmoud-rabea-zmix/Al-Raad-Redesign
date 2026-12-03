@@ -2,18 +2,20 @@ package com.alraad.feature.player.impl
 
 import android.content.Context
 import android.net.Uri
+import android.webkit.WebSettings
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.ui.AspectRatioFrameLayout
 import com.alraad.core.common.contracts.DiagCategory
 import com.alraad.core.common.contracts.DiagLevel
 import com.alraad.core.common.contracts.DiagnosticsLogger
@@ -25,12 +27,26 @@ import com.alraad.core.common.contracts.SubtitleTrack
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Settings defaults for a new video: starting speed, subtitles and quality cap. */
+data class PlaybackDefaults(
+    val speed: Float = 1.0f,
+    val subtitlesEnabled: Boolean = true,
+    val quality: Media3PlayerController.QualityLimit? = null,
+)
 
 /**
  * Media3-backed PlayerController (frozen contract). Every captured request header
  * (Referer, Cookie, tokens) is passed verbatim to media requests so playback sends
  * exactly what the sniffer saw; external subtitle URLs receive only their own
  * allowlisted headers, never video credentials. Raw URL/headers logged unredacted.
+ *
+ * The controller also holds the playback preferences (quality cap, speed, subtitle
+ * choice, resize mode) so a player rebuild — source switch, subtitle attach, or a
+ * process-death restore — never drops them, and persists the session so the
+ * player route can rebuild after the process dies.
  */
 @Suppress("TooManyFunctions") // playback surface + quality + subtitle attach are one frozen contract; splitting would obscure it
 @Singleton
@@ -74,6 +90,39 @@ class Media3PlayerController
         /** Requested quality ceiling; null means adaptive/auto. */
         data class QualityLimit(val maxHeight: Int)
 
+        /** Held quality cap: the menu reads it, play() re-applies it after every rebuild. */
+        private val _qualityLimit = MutableStateFlow<QualityLimit?>(null)
+        val qualityLimit: StateFlow<QualityLimit?> = _qualityLimit
+
+        /** Held playback speed, re-applied after every rebuild. */
+        private val _playbackSpeed = MutableStateFlow(1.0f)
+        val playbackSpeed: StateFlow<Float> = _playbackSpeed
+
+        /** Held subtitle preference, synced from the player's text selection. */
+        private val heldSubtitleLanguage = MutableStateFlow<String?>(null)
+        private val heldSubtitlesDisabled = MutableStateFlow(false)
+
+        /** Held resize mode (AspectRatioFrameLayout constant), re-applied after rebuilds. */
+        private val _resizeMode = MutableStateFlow(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+        val resizeMode: StateFlow<Int> = _resizeMode
+
+        /** Real video heights of the current manifest, for the quality menu. */
+        private val _availableVideoHeights = MutableStateFlow<List<Int>>(emptyList())
+        val availableVideoHeights: StateFlow<List<Int>> = _availableVideoHeights
+
+        /** Sources already failed for this playback; auto-advance never retries one. */
+        private val failedSourceIndices = mutableSetOf<Int>()
+
+        /** Position to resume at once the rebuilt player is ready (process-death restore). */
+        private var pendingResumePosition: Long? = null
+
+        private val sessionStore by lazy { PlaybackSessionStore(context) }
+
+        /** The device's real browser UA, so UA-gated sources never see the ExoPlayer UA. */
+        private val mediaUserAgent: String? by lazy {
+            runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
+        }
+
         override fun play(stream: StreamUrl) = play(stream, drmLicenseUrl = stream.drmLicenseUrl, quality = null)
 
         override fun play(request: PlaybackRequest) = play(request, drmLicenseUrl = request.selectedStream.drmLicenseUrl, quality = null)
@@ -92,20 +141,28 @@ class Media3PlayerController
          * Rich playback: page/tab-scoped external subtitles are attached to the Media3
          * item, and every request is resolved to the correct header set per URL.
          */
+        @Suppress("ComplexCondition")
         fun play(
             request: PlaybackRequest,
             drmLicenseUrl: String? = null,
             quality: QualityLimit? = null,
+            forceRebuild: Boolean = false,
         ) {
             val stream = request.selectedStream
             // Single-start guard: stream selection (the nav callback) and PlayerScreen's
             // own DisposableEffect both call play() for one tap; the second call for the
-            // same request must not tear down and rebuild a healthy player. A previous
-            // failure leaves player == null, so retries still rebuild.
-            if (_currentPlaybackRequest.value == request && player != null) {
+            // same request must not tear down and rebuild a healthy player. A failed
+            // player (error set, or player == null) always rebuilds, so tapping the
+            // same stream again after a failure is a retry, not a no-op.
+            if (!forceRebuild && _currentPlaybackRequest.value == request && player != null &&
+                _playbackError.value == null
+            ) {
                 logger.log(DiagCategory.PLAYER, DiagLevel.DEBUG, "Play already active", mapOf("url" to stream.url))
                 return
             }
+            if (quality != null) _qualityLimit.value = quality
+            val previousPosition = player?.currentPosition ?: 0L
+            if (_currentPlaybackRequest.value?.sources != request.sources) failedSourceIndices.clear()
             logger.log(
                 DiagCategory.PLAYER,
                 DiagLevel.INFO,
@@ -125,35 +182,24 @@ class Media3PlayerController
             release()
             _currentStream.value = stream
             _currentPlaybackRequest.value = request
+            persistSession(pendingResumePosition ?: previousPosition)
+            buildPlayer(request, drmLicenseUrl)
+        }
+
+        private fun buildPlayer(
+            request: PlaybackRequest,
+            drmLicenseUrl: String?,
+        ) {
             try {
-                val mediaSource = PlaybackMediaSources.build(request, drmLicenseUrl)
+                val mediaSource = PlaybackMediaSources.build(request, drmLicenseUrl, userAgent = mediaUserAgent)
                 player =
                     playerFactory(context).apply {
-                        addListener(
-                            object : Player.Listener {
-                                override fun onPlayerError(error: PlaybackException) {
-                                    logger.log(
-                                        DiagCategory.PLAYER,
-                                        DiagLevel.ERROR,
-                                        "Playback error",
-                                        mapOf(
-                                            "url" to stream.url,
-                                            "code" to error.errorCodeName,
-                                            "message" to (error.message ?: ""),
-                                        ),
-                                    )
-                                    _playbackError.value = error.errorCodeName + ": " + (error.message ?: "")
-                                }
-                            },
-                        )
-                        if (quality != null) {
-                            trackSelectionParameters =
-                                TrackSelectionParameters.Builder(context)
-                                    .setMaxVideoSize(Int.MAX_VALUE, quality.maxHeight)
-                                    .build()
-                        }
+                        addListener(playerListener(request.selectedStream))
+                        applyHeldPreferences(this)
                         setMediaSource(mediaSource)
                         prepare()
+                        pendingResumePosition?.let { seekTo(it) }
+                        pendingResumePosition = null
                         playWhenReady = true
                     }
             } catch (
@@ -165,11 +211,98 @@ class Media3PlayerController
                     DiagCategory.PLAYER,
                     DiagLevel.ERROR,
                     "Player build failed",
-                    mapOf("url" to stream.url, "error" to (t.message ?: t.javaClass.simpleName)),
+                    mapOf("url" to request.selectedStream.url, "error" to (t.message ?: t.javaClass.simpleName)),
                 )
                 _playbackError.value = t.message ?: t.javaClass.simpleName
                 player = null
             }
+        }
+
+        private fun playerListener(stream: StreamUrl): Player.Listener =
+            object : Player.Listener {
+                override fun onPlayerError(error: PlaybackException) {
+                    logger.log(
+                        DiagCategory.PLAYER,
+                        DiagLevel.ERROR,
+                        "Playback error",
+                        mapOf(
+                            "url" to stream.url,
+                            "code" to error.errorCodeName,
+                            "message" to (error.message ?: ""),
+                        ),
+                    )
+                    onPlaybackError(error)
+                }
+
+                override fun onTracksChanged(tracks: Tracks) {
+                    _availableVideoHeights.value =
+                        tracks.groups
+                            .filter { it.type == C.TRACK_TYPE_VIDEO }
+                            .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it).height } }
+                            .filter { it > 0 }
+                            .distinct()
+                            .sortedDescending()
+                }
+            }
+
+        /**
+         * A failed source advances to the next untried one (bounded: each source is
+         * tried once per playback). Only when every source has failed does the
+         * error stick and the UI show it with a retry.
+         */
+        private fun onPlaybackError(error: PlaybackException) {
+            val request = _currentPlaybackRequest.value
+            if (request != null && request.sources.size > 1) {
+                failedSourceIndices += request.selectedSourceIndex
+                val next = request.sources.indices.firstOrNull { it !in failedSourceIndices }
+                if (next != null) {
+                    logPlaybackEvent(
+                        "Auto-advance to next source",
+                        mapOf("from" to request.selectedSourceIndex.toString(), "to" to next.toString()),
+                    )
+                    switchSource(next)
+                    return
+                }
+            }
+            _playbackError.value = error.errorCodeName + ": " + (error.message ?: "")
+        }
+
+        /** Rebuilds the current request from scratch, bypassing the single-start guard. */
+        fun retry() {
+            val request = _currentPlaybackRequest.value ?: return
+            failedSourceIndices.clear()
+            _playbackError.value = null
+            play(request, forceRebuild = true)
+        }
+
+        /**
+         * Settings defaults for a new video: speed, subtitles, quality cap. A source
+         * switch or subtitle attach (same sources) never re-applies them, so an
+         * in-player choice survives rebuilds; a restored session keeps its own.
+         */
+        fun applyDefaults(
+            request: PlaybackRequest,
+            defaults: PlaybackDefaults,
+        ) {
+            if (_currentPlaybackRequest.value?.sources == request.sources) return
+            _playbackSpeed.value = defaults.speed
+            heldSubtitlesDisabled.value = !defaults.subtitlesEnabled
+            _qualityLimit.value = defaults.quality
+        }
+
+        /** Held preferences, applied to every freshly built player. */
+        private fun applyHeldPreferences(player: ExoPlayer) {
+            val quality = _qualityLimit.value
+            player.trackSelectionParameters =
+                player.trackSelectionParameters.buildUpon()
+                    .setMaxVideoSize(Int.MAX_VALUE, quality?.maxHeight ?: Int.MAX_VALUE)
+                    .setForceHighestSupportedBitrate(quality != null)
+                    .apply {
+                        if (heldSubtitlesDisabled.value) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                        heldSubtitleLanguage.value?.let { setPreferredTextLanguage(it) }
+                    }
+                    .build()
+            player.setPlaybackSpeed(_playbackSpeed.value)
         }
 
         /**
@@ -194,17 +327,82 @@ class Media3PlayerController
             }
         }
 
-        /** Live quality change: applies (or clears) the rendition cap on the active player. */
+        /**
+         * Live quality change: applies (or clears) the rendition cap on the active
+         * player. Built on the current parameters so subtitle/audio overrides
+         * survive, and pinned with the highest rendition at or under the cap.
+         */
         fun setQuality(quality: QualityLimit?) {
+            _qualityLimit.value = quality
             val current = player ?: return
             current.trackSelectionParameters =
-                if (quality == null) {
-                    TrackSelectionParameters.Builder(context).build()
-                } else {
-                    TrackSelectionParameters.Builder(context)
-                        .setMaxVideoSize(Int.MAX_VALUE, quality.maxHeight)
-                        .build()
-                }
+                current.trackSelectionParameters.buildUpon()
+                    .setMaxVideoSize(Int.MAX_VALUE, quality?.maxHeight ?: Int.MAX_VALUE)
+                    .setForceHighestSupportedBitrate(quality != null)
+                    .build()
+        }
+
+        /** Live speed change, held for the next rebuild. */
+        fun setPlaybackSpeed(speed: Float) {
+            _playbackSpeed.value = speed
+            player?.setPlaybackSpeed(speed)
+        }
+
+        /** Live resize-mode change, held for the next rebuild and the session. */
+        fun setResizeMode(mode: Int) {
+            _resizeMode.value = mode
+        }
+
+        /** Syncs the held subtitle preference from the player's actual text selection. */
+        fun rememberSubtitleSelection(player: Player) {
+            val textGroup = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT } ?: return
+            val selected = (0 until textGroup.length).firstOrNull { textGroup.isTrackSelected(it) }
+            if (selected == null) {
+                heldSubtitlesDisabled.value = true
+                heldSubtitleLanguage.value = null
+            } else {
+                heldSubtitlesDisabled.value = false
+                heldSubtitleLanguage.value = textGroup.getTrackFormat(selected).language
+            }
+        }
+
+        /** Re-saves the session with the live playback position (periodic + on-stop). */
+        fun saveSessionPosition() {
+            if (_currentPlaybackRequest.value == null) return
+            persistSession(player?.currentPosition ?: 0L)
+        }
+
+        private fun persistSession(positionMs: Long) {
+            val request = _currentPlaybackRequest.value ?: return
+            sessionStore.save(
+                SavedPlaybackSession(
+                    request = request,
+                    positionMs = positionMs,
+                    speed = _playbackSpeed.value,
+                    qualityHeight = _qualityLimit.value?.maxHeight,
+                    subtitlesDisabled = heldSubtitlesDisabled.value,
+                    subtitleLanguage = heldSubtitleLanguage.value,
+                    resizeMode = _resizeMode.value,
+                ),
+            )
+        }
+
+        /**
+         * Restores the last saved session after a process death: held preferences
+         * plus the request. The player itself is built by play(); the saved
+         * position is sought once it is ready.
+         */
+        fun restoreSession(): PlaybackRequest? {
+            val saved = sessionStore.load() ?: return null
+            _playbackSpeed.value = saved.speed
+            _qualityLimit.value = saved.qualityHeight?.let { QualityLimit(it) }
+            heldSubtitlesDisabled.value = saved.subtitlesDisabled
+            heldSubtitleLanguage.value = saved.subtitleLanguage
+            _resizeMode.value = saved.resizeMode
+            pendingResumePosition = saved.positionMs
+            _currentStream.value = saved.request.selectedStream
+            _currentPlaybackRequest.value = saved.request
+            return saved.request
         }
 
         override fun pause() {
@@ -224,6 +422,7 @@ class Media3PlayerController
             release()
             _currentStream.value = null
             _currentPlaybackRequest.value = null
+            sessionStore.clear()
         }
     }
 
@@ -264,10 +463,15 @@ internal object PlaybackRequestHeaderRouter {
     fun dataSourceFactory(
         stream: StreamUrl,
         subtitles: List<SubtitleTrack>,
+        sourcePageUrl: String? = null,
+        userAgent: String? = null,
     ): DataSource.Factory {
-        val upstreamFactory = DefaultHttpDataSource.Factory()
+        val upstreamFactory =
+            DefaultHttpDataSource.Factory().apply {
+                userAgent?.let { setUserAgent(it) }
+            }
         return ResolvingDataSource.Factory(upstreamFactory) { dataSpec ->
-            val headers = headersForRequest(dataSpec.uri, stream.headers, subtitles)
+            val headers = headersForRequest(dataSpec.uri, stream.headers, subtitles, sourcePageUrl)
             dataSpec.buildUpon().setHttpRequestHeaders(headers).build()
         }
     }
@@ -276,20 +480,31 @@ internal object PlaybackRequestHeaderRouter {
         uri: Uri,
         streamHeaders: Map<String, String>,
         subtitles: List<SubtitleTrack>,
+        sourcePageUrl: String? = null,
     ): Map<String, String> {
         val requestedUrl = uri.normalizeScheme().toString()
         val subtitle =
             subtitles.firstOrNull {
                 Uri.parse(it.url).normalizeScheme().toString() == requestedUrl
             }
-        return if (subtitle != null) {
-            subtitle.requestHeaders.filterKeys { it.lowercase() in SAFE_SUBTITLE_HEADER_NAMES }
-        } else {
+        if (subtitle != null) {
+            return subtitle.requestHeaders.filterKeys { it.lowercase() in SAFE_SUBTITLE_HEADER_NAMES }
+        }
+        val headers =
             streamHeaders.filterKeys {
                 !it.equals("Range", ignoreCase = true) &&
                     !it.equals("Accept-Encoding", ignoreCase = true)
-            }
+            }.toMutableMap()
+        // Referer from the source page when the sniffer did not capture one.
+        if (headers.keys.none { it.equals("Referer", ignoreCase = true) } && !sourcePageUrl.isNullOrBlank()) {
+            headers["Referer"] = sourcePageUrl
         }
+        // WebView cookies for this host when the stream carries none.
+        if (headers.keys.none { it.equals("Cookie", ignoreCase = true) }) {
+            runCatching { android.webkit.CookieManager.getInstance().getCookie(uri.toString()) }
+                .getOrNull()?.takeIf { it.isNotBlank() }?.let { headers["Cookie"] = it }
+        }
+        return headers
     }
 
     private val SAFE_SUBTITLE_HEADER_NAMES =
@@ -309,9 +524,11 @@ internal object PlaybackMediaSources {
     fun build(
         request: PlaybackRequest,
         drmLicenseUrl: String?,
+        userAgent: String? = null,
     ): MediaSource {
         val stream = request.selectedStream
-        val dataSourceFactory = PlaybackRequestHeaderRouter.dataSourceFactory(stream, request.subtitles)
+        val dataSourceFactory =
+            PlaybackRequestHeaderRouter.dataSourceFactory(stream, request.subtitles, request.sourcePageUrl, userAgent)
         val subtitleConfigurations =
             request.subtitles.map { track ->
                 MediaItem.SubtitleConfiguration.Builder(Uri.parse(track.url))
@@ -324,7 +541,7 @@ internal object PlaybackMediaSources {
             MediaItem.Builder()
                 .setUri(stream.url)
                 .apply {
-                    when (stream.format) {
+                    when (effectiveFormat(stream)) {
                         StreamFormat.HLS -> setMimeType(MimeTypes.APPLICATION_M3U8)
                         StreamFormat.DASH -> setMimeType(MimeTypes.APPLICATION_MPD)
                         else -> Unit
@@ -345,5 +562,19 @@ internal object PlaybackMediaSources {
                     }
                 }.build()
         return DefaultMediaSourceFactory(dataSourceFactory).createMediaSource(mediaItem)
+    }
+
+    /**
+     * The sniffer label wins when present; an extension-less tokenized URL labeled
+     * UNKNOWN is inferred from the URL text instead of being parsed as progressive.
+     */
+    private fun effectiveFormat(stream: StreamUrl): StreamFormat {
+        if (stream.format != StreamFormat.UNKNOWN) return stream.format
+        val path = stream.url.substringBefore('?').substringBefore('#').lowercase()
+        return when {
+            ".m3u8" in path -> StreamFormat.HLS
+            ".mpd" in path -> StreamFormat.DASH
+            else -> StreamFormat.UNKNOWN
+        }
     }
 }
