@@ -94,7 +94,7 @@ class FileDiagnosticsLogger(
                     details = details,
                 ),
             )
-        entries.update { trimEntries(it + entry) }
+        entries.update { appendEntry(it, entry) }
         writer.enqueue(entry)
     }
 
@@ -112,6 +112,29 @@ class FileDiagnosticsLogger(
         return (otherEntries.takeLast(keepOthers) + snifferEntries)
             .sortedBy { it.id }
             .takeLast(maxInMemory)
+    }
+
+    /**
+     * Appends [entry] with the same eviction policy as [trimEntries] (SNIFFER
+     * lines pinned, oldest non-SNIFFER evicted first), but incremental, so a log
+     * call no longer re-filters and re-sorts the whole ring while browsing.
+     * The ring stays id-ordered because ids are handed out in append order.
+     */
+    private fun appendEntry(
+        list: List<DiagEntry>,
+        entry: DiagEntry,
+    ): List<DiagEntry> {
+        if (list.size < maxInMemory) return list + entry
+        val evictIndex = list.indexOfFirst { it.category != DiagCategory.SNIFFER }
+        return when {
+            evictIndex >= 0 ->
+                list.toMutableList().apply {
+                    removeAt(evictIndex)
+                    add(entry)
+                }
+            entry.category == DiagCategory.SNIFFER -> list.drop(1) + entry
+            else -> list
+        }
     }
 
     override fun observeLogs(): Flow<List<DiagEntry>> = entries
