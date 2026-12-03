@@ -1,3 +1,6 @@
+// The nav graph declares each destination and section composable as its own small function.
+@file:Suppress("TooManyFunctions")
+
 package com.alraad.app.navigation
 
 import android.app.Activity
