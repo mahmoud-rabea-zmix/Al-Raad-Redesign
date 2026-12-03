@@ -503,6 +503,7 @@ internal object PlaybackRequestHeaderRouter {
     /** One client for all playback requests, so connections and HTTP/2 streams are reused. */
     private val httpClient: OkHttpClient by lazy { OkHttpClient.Builder().build() }
 
+    @Suppress("LongParameterList") // one optional hook per concern; a parameter object would obscure it
     fun dataSourceFactory(
         stream: StreamUrl,
         subtitles: List<SubtitleTrack>,
