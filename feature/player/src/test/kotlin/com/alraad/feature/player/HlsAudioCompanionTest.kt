@@ -3,6 +3,7 @@ package com.alraad.feature.player
 import com.alraad.feature.player.impl.HlsAudioCompanion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,6 +37,30 @@ class HlsAudioCompanionTest {
         assertTrue(text.contains("#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1920x1080,AUDIO=\"aud\""))
         assertTrue(text.trimEnd().endsWith(videoUrl))
         assertFalse(text.contains("480p"))
+    }
+
+    @Test
+    fun `synthesized master keeps every variant so the player can switch quality`() {
+        val text = HlsAudioCompanion.synthesizeAll(master, masterUrl, videoUrl) ?: error("expected a master")
+        assertTrue(text.contains("#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1920x1080,AUDIO=\"aud\""))
+        assertTrue(text.contains("#EXT-X-STREAM-INF:BANDWIDTH=1000000,AUDIO=\"aud\""))
+        assertTrue(text.contains(videoUrl))
+        assertTrue(text.contains("https://cdn.example/v/chunklist_hls480p.m3u8"))
+        assertTrue(text.contains("URI=\"https://cdn.example/v/chunklist_audio0.m3u8\""))
+    }
+
+    @Test
+    fun `synthesized master appends the selected variant when the master omits it`() {
+        val noMatch = master.replace("chunklist_hls1080p.m3u8", "chunklist_hls720p.m3u8")
+        val text = HlsAudioCompanion.synthesizeAll(noMatch, masterUrl, videoUrl) ?: error("expected a master")
+        assertTrue(text.contains("chunklist_hls720p.m3u8"))
+        assertTrue(text.contains(videoUrl))
+    }
+
+    @Test
+    fun `synthesized master is null when the master declares no audio`() {
+        val videoOnly = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nchunklist_hls480p.m3u8"
+        assertNull(HlsAudioCompanion.synthesizeAll(videoOnly, masterUrl, videoUrl))
     }
 
     @Test
