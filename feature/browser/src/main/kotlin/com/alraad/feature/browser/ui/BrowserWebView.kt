@@ -83,12 +83,14 @@ fun BrowserWebView(
             // stripped one (tag != current client) gets a new client; an
             // update while the client is still attached is a no-op.
             val attached = webView.getTag(R.id.alraad_sniffer_client)
-            if (attached == null || attached !== webView.webViewClient) {
+            // WebView.getWebViewClient() needs API 26 (minSdk is 24), so the tag alone says whether
+            // our client is attached: detachCallbacks() clears it.
+            if (attached == null) {
                 webView.webChromeClient =
                     PopupBlockingWebChromeClient(environment.diagnosticsLogger) { progress ->
                         onProgressChange(progress / 100f)
                     }
-                webView.webViewClient =
+                val snifferClient =
                     environment.webViewIntegration.webViewClient(
                         onNavigationRequested = { _, url ->
                             jsBridge.clearPage()
@@ -141,7 +143,8 @@ fun BrowserWebView(
                                 handlers,
                             ),
                     )
-                webView.setTag(R.id.alraad_sniffer_client, webView.webViewClient)
+                webView.webViewClient = snifferClient
+                webView.setTag(R.id.alraad_sniffer_client, snifferClient)
             }
         }
         AndroidView(
