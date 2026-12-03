@@ -125,9 +125,12 @@ class StreamSniffer
             pageUrl: String? = null,
             tabId: String? = null,
         ): StreamUrl? {
+            // Only matches are logged: heavy pages fire hundreds of rejections per
+            // load, and every line is redacted and pushed into the diagnostics ring
+            // on the interception thread, which showed up as browsing lag.
             val matched = StreamFormatDetector.isStream(url, contentType)
-            logEvaluation(url, contentType, matched, source, pageUrl, tabId)
             if (matched) {
+                logEvaluation(url, contentType, source, pageUrl, tabId)
                 return detectStream(url, headers, contentType, source, pageUrl, tabId)
             }
             if (isLicenseRequest(url)) onDrmLicenseObserved(url, headers, pageUrl, tabId)
@@ -137,7 +140,6 @@ class StreamSniffer
         private fun logEvaluation(
             url: String,
             contentType: String?,
-            matched: Boolean,
             source: StreamSource,
             pageUrl: String?,
             tabId: String?,
@@ -149,13 +151,8 @@ class StreamSniffer
                 mapOf(
                     "url" to url,
                     "contentType" to (contentType ?: "none"),
-                    "result" to matched.toString(),
-                    "reason" to
-                        if (matched) {
-                            "matched stream extension or content type"
-                        } else {
-                            "rejected: no stream extension or content type match"
-                        },
+                    "result" to "true",
+                    "reason" to "matched stream extension or content type",
                     "source" to source.name,
                     "pageUrl" to (pageUrl ?: "none"),
                     "tabId" to (tabId ?: "none"),
