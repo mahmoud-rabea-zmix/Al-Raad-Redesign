@@ -42,6 +42,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Capture through the real WebViewClient: page load with an m3u8/mp4 link,
@@ -184,6 +185,8 @@ class CaptureDiagnosticsTest {
         assertEquals("https://cdn.example/video.mp4", items.single().stream.url)
     }
 
+    // WebView.getWebViewClient() (read below) exists from API 26; minSdk is 24, so run on SDK 35.
+    @Config(sdk = [35])
     @Test
     fun `capture dies after detachCallbacks and returns after re-attaching the client`() {
         val page = "https://page.example/watch"
