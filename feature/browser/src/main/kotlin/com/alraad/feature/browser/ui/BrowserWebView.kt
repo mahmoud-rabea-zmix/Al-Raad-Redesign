@@ -39,7 +39,11 @@ internal fun createRequestObservedHandler(
     handlers: BrowserHandlers,
 ): (String, Map<String, String>, String?) -> Unit =
     { url, headers, pageUrl ->
-        val tabId = pageTabAssociator.tabIdForPage(pageUrl) ?: activeTab.id
+        // A client attached to an already-loaded page has no page URL of its own yet: fall back to
+        // the page this tab was last known to be on, so its observations are not dropped.
+        val page = pageUrl ?: pageTabAssociator.currentPageForTab(activeTab.id)
+        val tabId = pageTabAssociator.tabIdForPage(page) ?: activeTab.id
+        if (page != null) pageTabAssociator.rememberPage(tabId, page)
         if (url == pageUrl) {
             handlers.actions.onPageStarted(tabId, url, false)
         }
@@ -48,10 +52,10 @@ internal fun createRequestObservedHandler(
             headers,
             null,
             StreamSource.NETWORK,
-            pageUrl,
+            page,
             tabId,
         )
-        environment.subtitleSniffer.onRequestObserved(url, headers, pageUrl, tabId)
+        environment.subtitleSniffer.onRequestObserved(url, headers, page, tabId)
     }
 
 @Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
