@@ -181,25 +181,33 @@ internal class HlsAudioCompanionDataSourceFactory(
     }
 
     private fun findCompanion(dataSpec: DataSpec): String? {
-        var audioFallback: String? = null
-        for (url in capturedSiblings()) {
-            val text = fetchQuietly(url, dataSpec) ?: continue
-            if (audioFallback == null && HlsAudioCompanion.looksLikeAudioPlaylist(text, url)) {
-                audioFallback = url
-            }
-            masterCompanion(url, text)?.let { return it }
-        }
+        val captured = probeForCompanion(capturedSiblings(), dataSpec)
+        val viaCapture = captured.master ?: captured.audioFallback?.let { fallbackMaster(it) }
         // A captured audio playlist already pairs the stream. Probing guessed master names
         // on top of it only burns failing requests (some CDNs answer unknown names with 400).
-        if (audioFallback != null) return fallbackMaster(audioFallback)
-        for (url in guessedMasterNames()) {
+        if (viaCapture != null) return viaCapture
+        val guessed = probeForCompanion(guessedMasterNames(), dataSpec)
+        return guessed.master ?: guessed.audioFallback?.let { fallbackMaster(it) }
+    }
+
+    private data class ProbeOutcome(
+        val master: String? = null,
+        val audioFallback: String? = null,
+    )
+
+    private fun probeForCompanion(
+        urls: List<String>,
+        dataSpec: DataSpec,
+    ): ProbeOutcome {
+        var audioFallback: String? = null
+        for (url in urls) {
             val text = fetchQuietly(url, dataSpec) ?: continue
             if (audioFallback == null && HlsAudioCompanion.looksLikeAudioPlaylist(text, url)) {
                 audioFallback = url
             }
-            masterCompanion(url, text)?.let { return it }
+            masterCompanion(url, text)?.let { return ProbeOutcome(master = it, audioFallback = audioFallback) }
         }
-        return audioFallback?.let { fallbackMaster(it) }
+        return ProbeOutcome(audioFallback = audioFallback)
     }
 
     private fun fallbackMaster(audioUrl: String): String {
