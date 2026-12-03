@@ -37,21 +37,22 @@ internal fun createRequestObservedHandler(
     pageTabAssociator: PageTabAssociator,
     activeTab: BrowserTab,
     handlers: BrowserHandlers,
-): (String, Map<String, String>, String?) -> Unit = { url, headers, pageUrl ->
-    val tabId = pageTabAssociator.tabIdForPage(pageUrl) ?: activeTab.id
-    if (url == pageUrl) {
-        handlers.actions.onPageStarted(tabId, url, false)
+): (String, Map<String, String>, String?) -> Unit =
+    { url, headers, pageUrl ->
+        val tabId = pageTabAssociator.tabIdForPage(pageUrl) ?: activeTab.id
+        if (url == pageUrl) {
+            handlers.actions.onPageStarted(tabId, url, false)
+        }
+        environment.sniffer.onRequestObserved(
+            url,
+            headers,
+            null,
+            StreamSource.NETWORK,
+            pageUrl,
+            tabId,
+        )
+        environment.subtitleSniffer.onRequestObserved(url, headers, pageUrl, tabId)
     }
-    environment.sniffer.onRequestObserved(
-        url,
-        headers,
-        null,
-        StreamSource.NETWORK,
-        pageUrl,
-        tabId,
-    )
-    environment.subtitleSniffer.onRequestObserved(url, headers, pageUrl, tabId)
-}
 
 @Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
 @Composable
