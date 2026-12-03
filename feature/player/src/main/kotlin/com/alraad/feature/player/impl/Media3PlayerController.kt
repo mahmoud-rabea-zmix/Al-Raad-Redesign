@@ -232,6 +232,11 @@ class Media3PlayerController
                 player =
                     playerFactory(context).apply {
                         addListener(playerListener(request.selectedStream))
+                        addAnalyticsListener(
+                            PlaybackDiagnosticsListener { message, details ->
+                                logger.log(DiagCategory.PLAYER, DiagLevel.INFO, message, details)
+                            },
+                        )
                         applyHeldPreferences(this)
                         setMediaSource(mediaSource)
                         prepare()
