@@ -55,6 +55,21 @@ class HlsAudioCompanionDataSourceTest {
     }
 
     @Test
+    fun `captured master keeps every variant so quality can switch`() {
+        val twoVariant =
+            master + "\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,AUDIO=\"aud\"\nchunklist_hls480p.m3u8"
+        val payloads = mapOf(videoUrl to videoPlaylist, masterUrl to twoVariant)
+        val opened = mutableListOf<String>()
+
+        val merged = openAndRead(videoUrl, listOf(masterUrl), payloads, opened)
+
+        assertTrue(merged.contains("chunklist_hls480p.m3u8"))
+        assertTrue(merged.contains("RESOLUTION=1920x1080"))
+        assertTrue(merged.contains(videoUrl))
+        assertEquals(listOf(videoUrl, masterUrl), opened)
+    }
+
+    @Test
     fun `without captured siblings the usual master names are probed`() {
         val guessed = directory + "playlist.m3u8?t=1"
         val payloads = mapOf(videoUrl to videoPlaylist, guessed to master)
