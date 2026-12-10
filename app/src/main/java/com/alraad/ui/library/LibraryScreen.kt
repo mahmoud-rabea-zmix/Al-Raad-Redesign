@@ -34,6 +34,7 @@ import com.alraad.feature.library.ui.RefreshState
 import com.alraad.ui.components.AlRaadChip
 import com.alraad.ui.components.AlRaadPrimaryButton
 import com.alraad.ui.components.PosterCard
+import com.alraad.ui.components.PosterCardExtras
 
 @Composable
 fun RedesignedLibraryScreen(
@@ -97,8 +98,11 @@ fun RedesignedLibraryScreen(
                         meta = item.meta,
                         posterUrl = item.posterUrl,
                         onClick = { onItemClick(item) },
-                        refreshState = refreshStates[item.id],
-                        onRefresh = if (item.canRefresh) onRefresh?.let { refresh -> { refresh(item) } } else null,
+                        extras =
+                            PosterCardExtras(
+                                refreshState = refreshStates[item.id],
+                                onRefresh = if (item.canRefresh) onRefresh?.let { refresh -> { refresh(item) } } else null,
+                            ),
                     )
                 }
             }
