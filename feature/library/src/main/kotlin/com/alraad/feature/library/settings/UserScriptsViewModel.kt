@@ -12,6 +12,7 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -38,8 +39,8 @@ class UserScriptsViewModel
         }
 
         fun save(script: UserScript) {
-            val previous = scripts.value.firstOrNull { it.id == script.id }
             viewModelScope.launch {
+                val previous = repository.observeScripts().first().firstOrNull { it.id == script.id }
                 repository.save(script)
                 // Different code is a different script in everything but the id:
                 // its old lines must not be shown as what the new code produced.
