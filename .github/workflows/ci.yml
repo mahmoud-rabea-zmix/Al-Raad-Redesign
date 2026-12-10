@@ -69,9 +69,19 @@ jobs:
         if: always()
         run: ./gradlew --no-daemon detekt
 
-      - name: unit tests and debug APK
+      - name: debug APK and unit tests
         if: always()
-        run: ./gradlew --no-daemon test assembleDebug assembleDebugAndroidTest
+        # The APK is built first so a red test still leaves a build to inspect.
+        run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest test
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-reports-${{ github.sha }}
+          path: '**/build/test-results/**/*.xml'
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload Wave 3 debug APK artifact
         if: always() && ((github.ref == 'refs/heads/main' && github.event_name != 'pull_request') || github.event_name == 'workflow_dispatch')
