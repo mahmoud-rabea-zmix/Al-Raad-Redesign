@@ -1,6 +1,7 @@
 package com.alraad.feature.browser
 
 import com.alraad.core.adblocker.impl.WebViewIntegrationHelper
+import com.alraad.core.common.contracts.UserScriptReportStore
 import com.alraad.core.common.fakes.FakeAdBlocker
 import com.alraad.core.common.fakes.FakeBookmarksRepository
 import com.alraad.core.common.fakes.FakeDiagnosticsLogger
@@ -8,6 +9,8 @@ import com.alraad.core.common.fakes.FakeHistoryRepository
 import com.alraad.core.common.fakes.FakePlayerController
 import com.alraad.core.common.fakes.FakeSavedStreamsRepository
 import com.alraad.core.common.fakes.FakeSettingsRepository
+import com.alraad.core.common.fakes.FakeStreamResolver
+import com.alraad.core.common.fakes.FakeUserScriptRepository
 import com.alraad.feature.browser.actions.StreamActions
 import com.alraad.feature.browser.sniffer.StreamSniffer
 import com.alraad.feature.browser.sniffer.SubtitleSniffer
@@ -61,7 +64,10 @@ class BrowserViewModelHistoryBookmarkTest {
                         FakeSavedStreamsRepository(),
                         logger,
                     ),
+                streamResolver = FakeStreamResolver(),
                 settingsRepository = FakeSettingsRepository(),
+                userScriptRepository = FakeUserScriptRepository(),
+                userScriptReportStore = UserScriptReportStore(),
                 historyRepository = history,
                 bookmarksRepository = bookmarks,
             )

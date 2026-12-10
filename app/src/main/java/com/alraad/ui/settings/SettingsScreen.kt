@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -54,6 +55,8 @@ fun RedesignedSettingsScreen(
     state: SettingsScreenState,
     onToggleLanguage: (Boolean) -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onOpenUserScripts: () -> Unit = {},
+    onOpenNetwork: () -> Unit = {},
     onToggleAdBlock: (Boolean) -> Unit = {},
     onToggleJavaScript: (Boolean) -> Unit = {},
     onSelectDefaultSpeed: (Float) -> Unit = {},
@@ -80,9 +83,10 @@ fun RedesignedSettingsScreen(
                 onToggleJavaScript = onToggleJavaScript,
                 onSelectUserAgent = onSelectUserAgent,
                 onClearCache = onClearCache,
+                onOpenUserScripts = onOpenUserScripts,
             )
         }
-        item { SettingsSupportSection(state = state, onOpenDiagnostics = onOpenDiagnostics) }
+        item { SettingsSupportSection(state = state, onOpenDiagnostics = onOpenDiagnostics, onOpenNetwork = onOpenNetwork) }
     }
 }
 
@@ -171,6 +175,7 @@ private fun SettingsBrowserSection(
     onToggleJavaScript: (Boolean) -> Unit,
     onSelectUserAgent: (String) -> Unit,
     onClearCache: () -> Unit,
+    onOpenUserScripts: () -> Unit,
 ) {
     var userAgentDialogOpen by remember { mutableStateOf(false) }
     var clearCacheDialogOpen by remember { mutableStateOf(false) }
@@ -202,6 +207,12 @@ private fun SettingsBrowserSection(
             title = "مسح الذاكرة المؤقتة",
             subtitle = "تحرير مساحة",
             onClick = { clearCacheDialogOpen = true },
+        )
+        SettingsRow(
+            icon = Icons.Default.Code,
+            title = "السكربتات",
+            subtitle = "كود يتنفذ على المواقع اللي تختارها",
+            onClick = onOpenUserScripts,
         )
     }
     if (userAgentDialogOpen) {
@@ -238,8 +249,15 @@ private fun SettingsBrowserSection(
 private fun SettingsSupportSection(
     state: SettingsScreenState,
     onOpenDiagnostics: () -> Unit,
+    onOpenNetwork: () -> Unit,
 ) {
     SettingsSection(title = "الدعم") {
+        SettingsRow(
+            icon = Icons.Default.Wifi,
+            title = "الشبكة",
+            subtitle = "طلبات الصفحة والتراخيص",
+            onClick = onOpenNetwork,
+        )
         SettingsRow(
             icon = Icons.Default.BugReport,
             title = "التشخيص",

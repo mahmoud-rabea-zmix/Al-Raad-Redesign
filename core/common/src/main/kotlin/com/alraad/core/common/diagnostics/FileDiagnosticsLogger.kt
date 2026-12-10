@@ -18,6 +18,14 @@ import kotlinx.coroutines.launch
  * Persistent [DiagnosticsLogger]: file-backed with credentials redacted before
  * persistence and again when legacy entries are loaded for display or export.
  *
+ * The log is scoped to the capture and the player only: SNIFFER entries (what
+ * the capture caught and how), PLAYER entries (what played, how, and what
+ * failed to play and why), plus CRASH entries (the only record when the app
+ * dies). Browser navigation, ad-block decisions and app chatter are dropped
+ * at the door — recording every movement was a testing-phase habit, and on
+ * ad-heavy pages it also cost real per-request work (each entry paid a full
+ * ring trim).
+ *
  * Safe URL context, non-sensitive headers, and stack traces remain available.
  * The same sanitized entries feed the in-memory flow and text export.
  *
@@ -61,14 +69,22 @@ class FileDiagnosticsLogger(
             if (!logFile.exists()) return
             val rawLines = logFile.readLines()
             val loaded = rawLines.mapNotNull { parseLine(it) }
-            entries.value = trimEntries(loaded)
+            // Scoped log (see the class doc): entries from before the scoping
+            // are dropped here too, so the on-screen log shows capture, player
+            // and crash lines only.
+            val scoped =
+                loaded.filter {
+                    it.category == DiagCategory.SNIFFER || it.category == DiagCategory.PLAYER || it.category == DiagCategory.CRASH
+                }
+            entries.value = trimEntries(scoped)
             // Migrate valid legacy/raw entries in place so secrets are not left
-            // on disk after the new redaction policy is introduced.
+            // on disk after the new redaction policy is introduced. The rewrite
+            // also drops pre-scoping noise from the file itself.
             if (loaded.size == rawLines.count { it.isNotBlank() }) {
                 val safeContent =
-                    loaded.joinToString(
+                    scoped.joinToString(
                         separator = "\n",
-                        postfix = if (loaded.isEmpty()) "" else "\n",
+                        postfix = if (scoped.isEmpty()) "" else "\n",
                         transform = ::formatLine,
                     )
                 if (safeContent != logFile.readText()) logFile.writeText(safeContent)
@@ -82,6 +98,11 @@ class FileDiagnosticsLogger(
         message: String,
         details: Map<String, String>,
     ) {
+        // Scoped log (see the class doc): only capture, player and crash
+        // entries are recorded. Dropping the rest here, before building the
+        // entry, is also what keeps browsing light — a dropped entry pays
+        // nothing: no object, no ring trim, no file write.
+        if (category != DiagCategory.SNIFFER && category != DiagCategory.PLAYER && category != DiagCategory.CRASH) return
         val entry =
             DiagnosticsRedactor.redact(
                 DiagEntry(
@@ -97,20 +118,10 @@ class FileDiagnosticsLogger(
         writer.enqueue(entry)
     }
 
-    /**
-     * Trims the in-memory ring to [maxInMemory], but never evicts capture lines
-     * for ad-block noise: a browsing session emits thousands of DEBUG "Blocked"
-     * lines, which used to push "Stream detected" out of the on-screen log.
-     * The file itself is append-only and keeps everything.
-     */
+    /** Trims the in-memory ring to [maxInMemory]; the scoped log only holds capture, player and crash lines. */
     private fun trimEntries(list: List<DiagEntry>): List<DiagEntry> {
         if (list.size <= maxInMemory) return list
-        val snifferEntries = list.filter { it.category == DiagCategory.SNIFFER }
-        val otherEntries = list.filter { it.category != DiagCategory.SNIFFER }
-        val keepOthers = (maxInMemory - snifferEntries.size).coerceAtLeast(0)
-        return (otherEntries.takeLast(keepOthers) + snifferEntries)
-            .sortedBy { it.id }
-            .takeLast(maxInMemory)
+        return list.takeLast(maxInMemory)
     }
 
     override fun observeLogs(): Flow<List<DiagEntry>> = entries

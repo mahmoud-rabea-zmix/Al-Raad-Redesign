@@ -39,6 +39,7 @@ class PlaybackSessionStoreTest {
             qualityHeight = 720,
             subtitlesDisabled = false,
             subtitleLanguage = "ar",
+            audioLanguage = "ar",
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
         )
 

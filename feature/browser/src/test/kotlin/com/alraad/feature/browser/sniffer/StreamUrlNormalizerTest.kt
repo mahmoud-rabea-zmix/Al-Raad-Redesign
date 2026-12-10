@@ -33,4 +33,24 @@ class StreamUrlNormalizerTest {
             normalizeStreamUrl("https://cdn.example/v.m3u8?token=2"),
         )
     }
+
+    @Test
+    fun `identity key ignores query tokens and fragments`() {
+        assertEquals(
+            streamIdentityKey("https://cdn.example/v.m3u8?token=1"),
+            streamIdentityKey("https://cdn.example/v.m3u8?token=2&session=abc#frag"),
+        )
+    }
+
+    @Test
+    fun `identity key differs across paths and hosts`() {
+        assertNotEquals(
+            streamIdentityKey("https://cdn.example/a.m3u8"),
+            streamIdentityKey("https://cdn.example/b.m3u8"),
+        )
+        assertNotEquals(
+            streamIdentityKey("https://cdn.example/v.m3u8"),
+            streamIdentityKey("https://other.example/v.m3u8"),
+        )
+    }
 }

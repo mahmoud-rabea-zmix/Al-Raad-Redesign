@@ -50,9 +50,20 @@ class WebViewIntegrationHelper
             )
         }
 
+        /**
+         * Synchronous ad check for popup targets: true when the Brave engine
+         * blocks the URL. False when the engine is not ready yet (fail-open,
+         * like the FLASH TV integration) — the popup then opens normally.
+         */
+        fun isBlockedNow(
+            url: String,
+            sourceUrl: String,
+        ): Boolean = adBlocker.shouldBlockNow(url, sourceUrl, "document") ?: false
+
         fun webViewClient(
             onPageFinished: (WebView) -> Unit = {},
-            onRequestObserved: (url: String, headers: Map<String, String>, pageUrl: String?) -> Unit = { _, _, _ -> },
+            onRequestObserved: (url: String, headers: Map<String, String>, pageUrl: String?, method: String) -> Unit =
+                { _, _, _, _ -> },
             onPageStart: (WebView, String) -> Unit = { _, _ -> },
             onNavigationRequested: (WebView, String) -> Unit = { _, _ -> },
         ): WebViewClient =
@@ -102,7 +113,6 @@ class WebViewIntegrationHelper
                     if (request.isForMainFrame) {
                         currentPageUrl = url
                     }
-                    onRequestObserved(url, request.requestHeaders ?: emptyMap(), currentPageUrl)
                     val headers = request.requestHeaders.orEmpty()
                     val type =
                         RequestTypeMapper.from(
@@ -111,7 +121,17 @@ class WebViewIntegrationHelper
                             headers.entries.firstOrNull { it.key.equals("Accept", true) }?.value,
                             headers.entries.firstOrNull { it.key.equals("X-Requested-With", true) }?.value,
                         )
-                    val blocked = runBlocking(Dispatchers.IO) { adBlocker.shouldBlock(url, currentPageUrl.orEmpty(), type) }
+                    // Fast path first: the ready engine answers synchronously,
+                    // so a request-heavy page never waits on a coroutine hop
+                    // per request. Null means "not ready yet" — fall back to
+                    // the suspending check, which waits for the engine.
+                    // Blocked requests are answered before the sniffer ever
+                    // sees them: on an ad-heavy page most requests are ads,
+                    // and evaluating + logging every one of them is what made
+                    // browsing feel heavy.
+                    val blocked =
+                        adBlocker.shouldBlockNow(url, currentPageUrl.orEmpty(), type)
+                            ?: runBlocking(Dispatchers.IO) { adBlocker.shouldBlock(url, currentPageUrl.orEmpty(), type) }
                     if (blocked) {
                         return WebResourceResponse(
                             "text/plain",
@@ -122,6 +142,7 @@ class WebViewIntegrationHelper
                             "".byteInputStream(),
                         )
                     }
+                    onRequestObserved(url, request.requestHeaders ?: emptyMap(), currentPageUrl, request.method)
                     return null
                 }
 

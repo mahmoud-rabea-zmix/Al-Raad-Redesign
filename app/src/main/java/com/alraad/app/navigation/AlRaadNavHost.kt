@@ -4,6 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -13,7 +18,6 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -40,8 +44,12 @@ import com.alraad.app.BuildConfig
 import com.alraad.core.designsystem.theme.AlRaadColors
 import com.alraad.feature.browser.ui.BrowserScreen
 import com.alraad.feature.browser.ui.BrowserViewModel
+import com.alraad.feature.browser.ui.NetworkScreen
+import com.alraad.feature.browser.ui.NetworkViewModel
 import com.alraad.feature.library.settings.DiagnosticsScreen
 import com.alraad.feature.library.settings.SettingsDiagnosticsViewModel
+import com.alraad.feature.library.settings.UserScriptsScreen
+import com.alraad.feature.library.settings.UserScriptsViewModel
 import com.alraad.feature.library.ui.BookmarksScreen
 import com.alraad.feature.library.ui.HistoryBookmarksViewModel
 import com.alraad.feature.library.ui.HistoryScreen
@@ -68,11 +76,10 @@ private val SECTIONS =
         Section(Routes.BROWSER, "المتصفح", Icons.Filled.Language),
         Section(Routes.LIBRARY, "المكتبة", Icons.Filled.PlayArrow),
         Section(Routes.HISTORY, "السجل", Icons.Filled.List),
-        Section(Routes.BOOKMARKS, "الإشارات", Icons.Filled.Star),
         Section(Routes.SETTINGS, "الإعدادات", Icons.Filled.Settings),
     )
 
-/** Single-activity navigation: bottom bar across the six top-level sections. */
+/** Single-activity navigation: bottom bar across the five top-level sections. */
 @Composable
 fun AlRaadNavHost(
     navController: NavHostController,
@@ -123,6 +130,12 @@ fun AlRaadNavHost(
             navController = navController,
             startDestination = Routes.BROWSER,
             modifier = Modifier.padding(padding),
+            // A visible slide+fade so section switches feel like one smooth
+            // app instead of a hard cut while the next screen composes.
+            enterTransition = { slideInHorizontally(initialOffsetX = { it / 3 }) + fadeIn(animationSpec = tween(250)) },
+            exitTransition = { slideOutHorizontally(targetOffsetX = { -it / 3 }) + fadeOut(animationSpec = tween(250)) },
+            popEnterTransition = { slideInHorizontally(initialOffsetX = { -it / 3 }) + fadeIn(animationSpec = tween(250)) },
+            popExitTransition = { slideOutHorizontally(targetOffsetX = { it / 3 }) + fadeOut(animationSpec = tween(250)) },
         ) {
             homeDestination(navController)
             browserDestination(navController)
@@ -153,12 +166,14 @@ private fun NavGraphBuilder.homeDestination(navController: NavHostController) {
                 },
             onItemClick = { item ->
                 streams.firstOrNull { it.id.toString() == item.id }?.let { saved ->
-                    playerViewModel.controller.play(saved.stream)
-                    navController.navigate(Routes.PLAYER)
+                    libraryViewModel.playFresh(saved.id) { freshStream ->
+                        playerViewModel.controller.play(freshStream)
+                        navController.navigate(Routes.PLAYER)
+                    }
                 }
             },
-            onOpenBrowser = { navController.navigate(Routes.BROWSER) },
-            onSearch = { navController.navigate(Routes.BROWSER) },
+            onOpenBrowser = { navController.navigate(Routes.BROWSER) { launchSingleTop = true } },
+            onSearch = { navController.navigate(Routes.BROWSER) { launchSingleTop = true } },
         )
     }
 }
@@ -177,6 +192,8 @@ private fun NavGraphBuilder.browserDestination(navController: NavHostController)
             subtitleSniffer = viewModel.subtitleSniffer,
             settings = settings,
             onExit = { context.findActivity()?.finish() },
+            userScripts = viewModel.userScripts,
+            userScriptReportStore = viewModel.userScriptReportStore,
             handlers =
                 com.alraad.feature.browser.ui.BrowserHandlers(
                     detectedStreams =
@@ -188,12 +205,12 @@ private fun NavGraphBuilder.browserDestination(navController: NavHostController)
                             },
                             onCopy = viewModel::copyStream,
                             onSave = viewModel::saveStream,
+                            onCopyLicense = viewModel::copyLicenseUrl,
                         ),
                     actions =
                         com.alraad.feature.browser.ui.BrowserActions(
                             onPageStarted = viewModel::recordPageStarted,
                             onPageFinished = viewModel::recordPageFinished,
-                            onBookmark = viewModel::bookmarkLastVisited,
                         ),
                 ),
         )
@@ -205,6 +222,7 @@ private fun NavGraphBuilder.libraryDestination(navController: NavHostController)
         val libraryViewModel: LibraryViewModel = hiltViewModel()
         val playerViewModel: PlayerViewModel = hiltViewModel()
         val streams by libraryViewModel.streams.collectAsState()
+        val refreshStates by libraryViewModel.refreshStates.collectAsState()
         RedesignedLibraryScreen(
             items =
                 streams.map { saved ->
@@ -215,16 +233,23 @@ private fun NavGraphBuilder.libraryDestination(navController: NavHostController)
                             saved.stream.format.name + " • " +
                                 (saved.sourcePageUrl?.let { Uri.parse(it).host } ?: saved.stream.url),
                         posterUrl = saved.thumbnailUrl,
+                        canRefresh = saved.sourcePageUrl != null,
                     )
                 },
             onItemClick = { item ->
                 streams.firstOrNull { it.id.toString() == item.id }?.let { saved ->
-                    playerViewModel.controller.play(saved.stream)
-                    navController.navigate(Routes.PLAYER)
+                    libraryViewModel.playFresh(saved.id) { freshStream ->
+                        playerViewModel.controller.play(freshStream)
+                        navController.navigate(Routes.PLAYER)
+                    }
                 }
             },
             onOpenBrowser = { navController.navigate(Routes.BROWSER) },
             onSearch = {},
+            onRefresh = { item ->
+                streams.firstOrNull { it.id.toString() == item.id }?.let { libraryViewModel.refresh(it.id) }
+            },
+            refreshStates = refreshStates.mapKeys { it.key.toString() },
         )
     }
 }
@@ -334,6 +359,12 @@ private fun NavGraphBuilder.settingsDestination(
             },
         )
     }
+    composable(Routes.USER_SCRIPTS) {
+        UserScriptsScreen(viewModel = hiltViewModel<UserScriptsViewModel>())
+    }
+    composable(Routes.NETWORK) {
+        NetworkScreen(viewModel = hiltViewModel<NetworkViewModel>())
+    }
 }
 
 @Composable
@@ -359,6 +390,8 @@ private fun SettingsDestinationContent(
             ),
         onToggleLanguage = onToggleLanguage,
         onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
+        onOpenUserScripts = { navController.navigate(Routes.USER_SCRIPTS) },
+        onOpenNetwork = { navController.navigate(Routes.NETWORK) },
         onToggleAdBlock = { on -> settingsViewModel.update { it.copy(adBlockEnabled = on) } },
         onToggleJavaScript = { on -> settingsViewModel.update { it.copy(javaScriptEnabled = on) } },
         onSelectDefaultSpeed = { speed -> settingsViewModel.update { it.copy(defaultPlaybackSpeed = speed) } },

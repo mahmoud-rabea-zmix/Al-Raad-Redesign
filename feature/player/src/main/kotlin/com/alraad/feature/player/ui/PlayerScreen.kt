@@ -345,6 +345,13 @@ private fun rememberSubtitleControls(
                 dialog.show()
             }
         },
+        onSelectAudio = {
+            player?.let { current ->
+                val dialog = audioDialogBuilder(context, current).build()
+                dialog.setOnDismissListener { controller.rememberAudioSelection(current) }
+                dialog.show()
+            }
+        },
         onPickFile = { picker.launch(arrayOf("*/*")) },
     )
 }
@@ -356,9 +363,16 @@ internal fun subtitleDialogBuilder(
 ) = TrackSelectionDialogBuilder(context, "الترجمة", player, C.TRACK_TYPE_TEXT)
     .setShowDisableOption(true)
 
+/** Embedded-audio chooser builder. No disable option: a video needs an audio track. */
+internal fun audioDialogBuilder(
+    context: Context,
+    player: Player,
+) = TrackSelectionDialogBuilder(context, "الصوت", player, C.TRACK_TYPE_AUDIO)
+
 /** Subtitle actions: embedded-track dialog and local subtitle file picker. */
 private data class SubtitleControls(
     val onSelect: () -> Unit,
+    val onSelectAudio: () -> Unit,
     val onPickFile: () -> Unit,
 )
 
@@ -479,6 +493,15 @@ private fun PlayerSubtitleControlsRow(
     TextButton(onClick = subtitles.onSelect, enabled = player != null) {
         Text(
             "الترجمة",
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+    TextButton(onClick = subtitles.onSelectAudio, enabled = player != null) {
+        Text(
+            "الصوت",
             color = Color.White,
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,

@@ -1,21 +1,27 @@
 package com.alraad.feature.browser.web
 
+import android.graphics.Bitmap
 import android.os.Message
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import com.alraad.core.common.contracts.DiagCategory
 import com.alraad.core.common.contracts.DiagLevel
 import com.alraad.core.common.contracts.DiagnosticsLogger
 
 /**
- * Rejects window.open() popup creation (gesture-triggered or not) by refusing to
- * create the child WebView. The popup request is logged raw for inspection.
- * Also forwards real page progress so the loading bar is driven by the WebView,
- * not by a fixed value.
+ * Blocks window.open() popups that are NOT user-triggered. A popup that IS a
+ * user tap (for example a channel tile with target="_blank") is first opened
+ * in a hidden child WebView that only exists to learn the target URL:
+ * an ad target dies there, silently, and the current page continues
+ * untouched; a real page takes over the current tab, which is how a normal
+ * browser behaves. Also forwards real page progress so the loading bar is
+ * driven by the WebView, not by a fixed value.
  */
 class PopupBlockingWebChromeClient(
     private val logger: DiagnosticsLogger,
     private val onProgressChanged: (Int) -> Unit = {},
+    private val isAdBlocked: (url: String, sourceUrl: String) -> Boolean = { _, _ -> false },
 ) : WebChromeClient() {
     override fun onProgressChanged(
         view: WebView,
@@ -31,12 +37,56 @@ class PopupBlockingWebChromeClient(
         isUserGesture: Boolean,
         resultMsg: Message,
     ): Boolean {
-        logger.log(
-            DiagCategory.WEBVIEW,
-            DiagLevel.INFO,
-            "Popup blocked",
-            mapOf("url" to (view.url ?: ""), "isDialog" to isDialog.toString(), "isUserGesture" to isUserGesture.toString()),
-        )
-        return false
+        if (!isUserGesture) {
+            logger.log(
+                DiagCategory.WEBVIEW,
+                DiagLevel.INFO,
+                "Popup blocked",
+                mapOf("url" to (view.url ?: ""), "isDialog" to isDialog.toString(), "isUserGesture" to isUserGesture.toString()),
+            )
+            return false
+        }
+        // User tap: the child stays hidden — it only learns the target URL.
+        val child = WebView(view.context)
+        child.webViewClient =
+            object : WebViewClient() {
+                override fun onPageStarted(
+                    childView: WebView,
+                    url: String,
+                    favicon: Bitmap?,
+                ) {
+                    if (url.isBlank() || url == "about:blank") return
+                    if (isAdBlocked(url, view.url.orEmpty())) {
+                        logger.log(
+                            DiagCategory.WEBVIEW,
+                            DiagLevel.INFO,
+                            "Popup ad blocked",
+                            mapOf("url" to url),
+                        )
+                        runCatching { childView.destroy() }
+                        return
+                    }
+                    logger.log(
+                        DiagCategory.WEBVIEW,
+                        DiagLevel.INFO,
+                        "Popup opened in tab",
+                        mapOf("url" to url),
+                    )
+                    view.loadUrl(url)
+                    runCatching { childView.destroy() }
+                }
+
+                override fun onPageFinished(
+                    childView: WebView,
+                    url: String,
+                ) {
+                    if (childView.url.isNullOrBlank() || childView.url == "about:blank") {
+                        runCatching { childView.destroy() }
+                    }
+                }
+            }
+        (resultMsg.obj as? WebView.WebViewTransport)?.webView = child
+        resultMsg.sendToTarget()
+        return true
     }
 }

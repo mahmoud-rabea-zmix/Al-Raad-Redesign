@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.alraad.core.designsystem.theme.AlRaadColors
+import com.alraad.feature.library.ui.RefreshState
 import com.alraad.ui.components.AlRaadChip
 import com.alraad.ui.components.AlRaadPrimaryButton
 import com.alraad.ui.components.PosterCard
@@ -40,6 +41,9 @@ fun RedesignedLibraryScreen(
     onItemClick: (LibraryItem) -> Unit,
     onOpenBrowser: () -> Unit,
     onSearch: () -> Unit,
+    // Library refresh: per-item states keyed by LibraryItem.id.
+    onRefresh: ((LibraryItem) -> Unit)? = null,
+    refreshStates: Map<String, RefreshState> = emptyMap(),
 ) {
     var filter by remember { mutableStateOf("All") }
     // Filter keys stay English (they are matched against stream meta); labels are Arabic.
@@ -93,6 +97,8 @@ fun RedesignedLibraryScreen(
                         meta = item.meta,
                         posterUrl = item.posterUrl,
                         onClick = { onItemClick(item) },
+                        refreshState = refreshStates[item.id],
+                        onRefresh = if (item.canRefresh) onRefresh?.let { refresh -> { refresh(item) } } else null,
                     )
                 }
             }

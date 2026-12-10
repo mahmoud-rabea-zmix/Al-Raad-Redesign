@@ -1,12 +1,11 @@
 package com.alraad.feature.library.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.alraad.core.adblocker.impl.BlocklistCatalog
-import com.alraad.core.adblocker.impl.BlocklistStore
-import com.alraad.core.adblocker.impl.BlocklistUpdater
+import com.alraad.core.adblocker.impl.BraveAdBlocker
+import com.alraad.core.adblocker.impl.BraveFilterLists
 import com.alraad.core.adblocker.impl.EngineStatus
-import com.alraad.core.adblocker.impl.OfflineAdBlocker
 import com.alraad.core.common.contracts.AppSettings
 import com.alraad.core.common.contracts.DiagCategory
 import com.alraad.core.common.contracts.DiagEntry
@@ -15,6 +14,7 @@ import com.alraad.core.common.contracts.DiagnosticsLogger
 import com.alraad.core.common.contracts.SettingsRepository
 import com.alraad.core.common.diagnostics.DiagnosticsRedactor
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,9 +61,8 @@ class SettingsDiagnosticsViewModel
     constructor(
         private val settingsRepository: SettingsRepository,
         private val diagnosticsLogger: DiagnosticsLogger,
-        private val blocklistStore: BlocklistStore,
-        private val blocklistUpdater: BlocklistUpdater,
-        private val offlineAdBlocker: OfflineAdBlocker,
+        @ApplicationContext private val appContext: Context,
+        private val braveAdBlocker: BraveAdBlocker,
     ) : ViewModel() {
         val settings: StateFlow<AppSettings> =
             settingsRepository.observeSettings()
@@ -123,19 +122,21 @@ class SettingsDiagnosticsViewModel
         val listsUpdating = MutableStateFlow(false)
 
         private fun currentBlocklists(): List<BlocklistUi> =
-            BlocklistCatalog.sources.map {
+            BraveFilterLists.lists.map {
                 BlocklistUi(
                     it.id,
-                    it.name,
-                    blocklistStore.isEnabled(it.id),
-                    blocklistStore.lastUpdated(it.id),
-                    it.id in blocklistStore.listsPendingRefresh(),
-                    blocklistStore.isCosmeticOnly(it.id),
+                    it.title,
+                    BraveFilterLists.isEnabled(appContext, it.id),
+                    BraveFilterLists.lastUpdated(appContext, it.id),
+                    // The bundled lists always apply, so nothing waits on a fresh download;
+                    // the lists are full network-rule lists, never cosmetic-only.
+                    false,
+                    false,
                 )
             }
 
         private fun currentProtection(): ProtectionUi =
-            when (offlineAdBlocker.engineStatus) {
+            when (braveAdBlocker.engineStatus) {
                 EngineStatus.READY -> ProtectionUi.ACTIVE
                 EngineStatus.NATIVE_UNAVAILABLE -> ProtectionUi.NATIVE_UNAVAILABLE
                 EngineStatus.BUILD_FAILED -> ProtectionUi.BUILD_FAILED
@@ -154,8 +155,8 @@ class SettingsDiagnosticsViewModel
             id: String,
             enabled: Boolean,
         ) {
-            blocklistStore.setEnabled(id, enabled)
-            offlineAdBlocker.reload()
+            BraveFilterLists.setEnabled(appContext, id, enabled)
+            braveAdBlocker.reload()
             refreshProtection()
         }
 
@@ -165,9 +166,10 @@ class SettingsDiagnosticsViewModel
             viewModelScope.launch(Dispatchers.IO) {
                 listsUpdating.value = true
                 try {
-                    blocklistUpdater.updateAll()
+                    val message = BraveFilterLists.refresh(appContext)
+                    diagnosticsLogger.log(DiagCategory.ADBLOCK, DiagLevel.INFO, message, emptyMap())
                 } finally {
-                    offlineAdBlocker.reload()
+                    braveAdBlocker.reload()
                     refreshProtection()
                     listsUpdating.value = false
                 }

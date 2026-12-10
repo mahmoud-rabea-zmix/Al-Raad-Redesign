@@ -27,12 +27,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alraad.core.adblocker.impl.WebViewIntegrationHelper
 import com.alraad.core.common.contracts.AppSettings
 import com.alraad.core.common.contracts.DiagnosticsLogger
+import com.alraad.core.common.contracts.UserScript
+import com.alraad.core.common.contracts.UserScriptReportStore
 import com.alraad.core.designsystem.theme.AlRaadColors
 import com.alraad.feature.browser.sniffer.StreamSniffer
 import com.alraad.feature.browser.sniffer.SubtitleSniffer
 import com.alraad.feature.browser.tabs.BrowserTab
 import com.alraad.feature.browser.tabs.TabManager
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 @Suppress("LongParameterList", "LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,6 +51,8 @@ fun BrowserScreen(
     modifier: Modifier = Modifier,
     handlers: BrowserHandlers = BrowserHandlers(),
     onExit: () -> Unit = {},
+    userScripts: StateFlow<List<UserScript>> = MutableStateFlow(emptyList()),
+    userScriptReportStore: UserScriptReportStore = UserScriptReportStore(),
 ) {
     val state =
         rememberBrowserScreenState(
@@ -57,6 +63,8 @@ fun BrowserScreen(
             subtitleSniffer = subtitleSniffer,
             settings = settings,
             handlers = handlers,
+            userScripts = userScripts,
+            userScriptReportStore = userScriptReportStore,
         )
 
     BrowserTabLifecycle(
@@ -158,6 +166,8 @@ private fun rememberBrowserScreenState(
     subtitleSniffer: SubtitleSniffer,
     settings: AppSettings,
     handlers: BrowserHandlers,
+    userScripts: StateFlow<List<UserScript>>,
+    userScriptReportStore: UserScriptReportStore,
 ): BrowserScreenState {
     val tabState by tabManager.state.collectAsState()
     val activeTab = tabState.tabs.firstOrNull { it.id == tabState.activeTabId }
@@ -180,6 +190,8 @@ private fun rememberBrowserScreenState(
             subtitleSniffer,
             settings,
             webViewPool,
+            userScripts,
+            userScriptReportStore,
         )
     val detectedStreams = handlers.detectedStreams.streams
     val snifferSheetOpen = remember { mutableStateOf(false) }
@@ -207,7 +219,6 @@ private data class BrowserChromeActions(
     val onReload: () -> Unit,
     val onUrlSubmit: (String) -> Unit,
     val onOpenSniffer: () -> Unit,
-    val onBookmark: () -> Unit,
 )
 
 @Composable
@@ -237,7 +248,6 @@ private fun BrowserScreenContent(
                         tabManager.updateTab(id, url = url)
                     },
                     onOpenSniffer = { state.snifferSheetOpen.value = true },
-                    onBookmark = { handlers.actions.onBookmark() },
                 ),
             webViewContent = {
                 BrowserWebViewHost(
@@ -262,6 +272,7 @@ private fun BrowserScreenContent(
         },
         onCopy = handlers.detectedStreams.onCopy,
         onSave = handlers.detectedStreams.onSave,
+        onCopyLicense = handlers.detectedStreams.onCopyLicense,
         onDismiss = { state.snifferSheetOpen.value = false },
     )
 }
@@ -287,7 +298,6 @@ private fun BrowserChrome(
         onReload = actions.onReload,
         onUrlSubmit = actions.onUrlSubmit,
         onOpenSniffer = actions.onOpenSniffer,
-        onBookmark = actions.onBookmark,
         webViewContent = webViewContent,
     )
 }
@@ -300,6 +310,7 @@ private fun SnifferStreamSheet(
     onPlay: (DetectedStreamItem) -> Unit,
     onCopy: (DetectedStreamItem) -> Unit,
     onSave: (DetectedStreamItem, String) -> Unit,
+    onCopyLicense: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     if (open) {
@@ -314,6 +325,7 @@ private fun SnifferStreamSheet(
                 onPlay = onPlay,
                 onCopy = onCopy,
                 onSave = onSave,
+                onCopyLicense = onCopyLicense,
             )
         }
     }
@@ -370,6 +382,8 @@ private fun createBrowserWebViewEnvironment(
     subtitleSniffer: SubtitleSniffer,
     settings: AppSettings,
     webViewPool: BrowserWebViewPool,
+    userScripts: StateFlow<List<UserScript>>,
+    userScriptReportStore: UserScriptReportStore,
 ): BrowserWebViewEnvironment =
     BrowserWebViewEnvironment(
         tabManager = tabManager,
@@ -379,6 +393,8 @@ private fun createBrowserWebViewEnvironment(
         subtitleSniffer = subtitleSniffer,
         settings = settings,
         webViewPool = webViewPool,
+        userScripts = userScripts,
+        userScriptReportStore = userScriptReportStore,
     )
 
 @Composable

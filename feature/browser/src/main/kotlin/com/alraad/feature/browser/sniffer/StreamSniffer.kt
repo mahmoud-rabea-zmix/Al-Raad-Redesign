@@ -3,6 +3,7 @@ package com.alraad.feature.browser.sniffer
 import com.alraad.core.common.contracts.DiagCategory
 import com.alraad.core.common.contracts.DiagLevel
 import com.alraad.core.common.contracts.DiagnosticsLogger
+import com.alraad.core.common.contracts.StreamFormat
 import com.alraad.core.common.contracts.StreamListener
 import com.alraad.core.common.contracts.StreamSource
 import com.alraad.core.common.contracts.StreamUrl
@@ -18,12 +19,29 @@ class StreamSniffer
     @Inject
     constructor(
         private val logger: DiagnosticsLogger,
+        private val networkRequestStore: NetworkRequestStore = NetworkRequestStore(),
     ) {
         private val listeners = java.util.concurrent.CopyOnWriteArrayList<StreamListener>()
         private val observationListeners = java.util.concurrent.CopyOnWriteArrayList<StreamObservationListener>()
 
         @Volatile
         private var lastDetected: StreamUrl? = null
+
+        /**
+         * Last DASH/HLS manifest per page/tab: the playable unit a license
+         * belongs to. During DASH playback the last detected stream is usually
+         * an MP4 segment, so a license arriving mid-playback must target the
+         * manifest, not the segment.
+         */
+        private val lastManifestByPageAndTab =
+            java.util.Collections.synchronizedMap(
+                object : LinkedHashMap<String, StreamUrl>(16, 0.75f, true) {
+                    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StreamUrl>?): Boolean = size > MAX_SEEN_KEYS
+                },
+            )
+
+        @Volatile
+        private var lastManifest: StreamUrl? = null
 
         private val lastDetectedByPageAndTab =
             java.util.Collections.synchronizedMap(
@@ -32,7 +50,24 @@ class StreamSniffer
                 },
             )
 
-        private val licenseUrlHints = listOf("widevine", "playready", "clearkey", "/license", "licensekey", "acquirelicense")
+        /** Pages already logged for a blob: video, so the log explains the gap once per page. */
+        private val unresolvableVideoPages =
+            java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+        // Hints for a DRM license request. Bare "license" covers /license,
+        // licensekey and ?license= alike; "getlicense" is the other common
+        // acquisition endpoint shape. Manifests (.mpd/.dash) are streams, not
+        // licenses, so they are not listed here.
+        private val licenseUrlHints = listOf("widevine", "playready", "clearkey", "license", "getlicense", "acquirelicense")
+
+        /** Latest license request per page/tab, kept even when no stream exists yet. */
+        private val pendingLicenseByPageAndTab =
+            java.util.Collections.synchronizedMap(
+                object : LinkedHashMap<String, Pair<String, Map<String, String>>>(16, 0.75f, true) {
+                    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, Map<String, String>>>?): Boolean =
+                        size > MAX_SEEN_KEYS
+                },
+            )
 
         fun isLicenseRequest(url: String): Boolean {
             val lower = url.lowercase()
@@ -52,16 +87,29 @@ class StreamSniffer
                 "DRM license request detected",
                 mapOf("url" to url, "headers" to diagnosticHeaders(headers).toString()),
             )
+            // Keep the license even if no stream was detected yet on this
+            // page: the license request often arrives before the manifest is
+            // classified, and it must still reach the stream that follows.
+            pageUrl?.let { pendingLicenseByPageAndTab[pageKey(it, tabId)] = url to headers }
+            // The license belongs to the playable unit: the page's manifest
+            // when one exists, else the last detected stream on the page.
             val target =
                 if (pageUrl != null) {
-                    lastDetectedByPageAndTab[pageKey(pageUrl, tabId)]
+                    lastManifestByPageAndTab[pageKey(pageUrl, tabId)]
+                        ?: lastDetectedByPageAndTab[pageKey(pageUrl, tabId)]
                 } else {
-                    lastDetected
+                    lastManifest ?: lastDetected
                 }
             target?.let { found ->
                 val updated = found.copy(drmLicenseUrl = url, drmLicenseRequestHeaders = headers)
                 if (lastDetected?.url == found.url) lastDetected = updated
-                pageUrl?.let { lastDetectedByPageAndTab[pageKey(it, tabId)] = updated }
+                if (lastManifest?.url == found.url) lastManifest = updated
+                pageUrl?.let {
+                    lastDetectedByPageAndTab[pageKey(it, tabId)] = updated
+                    if (found.format == StreamFormat.DASH || found.format == StreamFormat.HLS) {
+                        lastManifestByPageAndTab[pageKey(it, tabId)] = updated
+                    }
+                }
                 listeners.forEach { it.onStreamUpdated(updated) }
                 observationListeners.forEach { it.onStreamObserved(updated, pageUrl, tabId) }
             }
@@ -124,9 +172,28 @@ class StreamSniffer
             source: StreamSource = StreamSource.NETWORK,
             pageUrl: String? = null,
             tabId: String? = null,
+            method: String = "GET",
         ): StreamUrl? {
+            // The Network tab lists every real request, not just streams and
+            // licenses. Only the interceptor's observations are recorded: the
+            // JS bridge reports the same requests a second time.
+            if (source == StreamSource.NETWORK) {
+                networkRequestStore.record(
+                    method = method,
+                    url = url,
+                    type =
+                        when {
+                            isLicenseRequest(url) -> NetworkRequestType.LICENSE
+                            StreamFormatDetector.isStream(url, contentType) -> NetworkRequestType.STREAM
+                            else -> NetworkRequestType.OTHER
+                        },
+                    source = source,
+                    pageUrl = pageUrl,
+                    tabId = tabId,
+                    headers = diagnosticHeaders(headers),
+                )
+            }
             val matched = StreamFormatDetector.isStream(url, contentType)
-            logEvaluation(url, contentType, matched, source, pageUrl, tabId)
             if (matched) {
                 return detectStream(url, headers, contentType, source, pageUrl, tabId)
             }
@@ -134,31 +201,27 @@ class StreamSniffer
             return null
         }
 
-        private fun logEvaluation(
+        /**
+         * A <video> element whose source is a blob: URL: no network URL exists
+         * to capture. Logged once per page so the log explains the gap instead
+         * of staying silent about a playing video.
+         */
+        fun onUnresolvableVideoObserved(
             url: String,
-            contentType: String?,
-            matched: Boolean,
-            source: StreamSource,
             pageUrl: String?,
             tabId: String?,
         ) {
+            val key = "${tabId.orEmpty()}|${pageUrl.orEmpty()}"
+            if (!unresolvableVideoPages.add(key)) return
             logger.log(
                 DiagCategory.SNIFFER,
                 DiagLevel.INFO,
-                "isStream evaluation",
+                "Video element without resolvable source",
                 mapOf(
                     "url" to url,
-                    "contentType" to (contentType ?: "none"),
-                    "result" to matched.toString(),
-                    "reason" to
-                        if (matched) {
-                            "matched stream extension or content type"
-                        } else {
-                            "rejected: no stream extension or content type match"
-                        },
-                    "source" to source.name,
                     "pageUrl" to (pageUrl ?: "none"),
                     "tabId" to (tabId ?: "none"),
+                    "reason" to "blob: source — the real stream is hidden inside the player (JS/MSE)",
                 ),
             )
         }
@@ -183,25 +246,35 @@ class StreamSniffer
                             ?.value
                             ?.toLongOrNull(),
                 )
+            // A license request seen earlier on this page belongs to this
+            // stream: attach it now instead of dropping it for arriving early.
+            val withLicense =
+                pageUrl?.let { pendingLicenseByPageAndTab[pageKey(it, tabId)] }?.let { (licenseUrl, licenseHeaders) ->
+                    detected.copy(drmLicenseUrl = licenseUrl, drmLicenseRequestHeaders = licenseHeaders)
+                } ?: detected
             val isDuplicate = seen.put(dedupKey(url, headers), System.currentTimeMillis()) != null
-            lastDetected = detected
-            pageUrl?.let { lastDetectedByPageAndTab[pageKey(it, tabId)] = detected }
+            lastDetected = withLicense
+            if (withLicense.format == StreamFormat.DASH || withLicense.format == StreamFormat.HLS) {
+                lastManifest = withLicense
+                pageUrl?.let { lastManifestByPageAndTab[pageKey(it, tabId)] = withLicense }
+            }
+            pageUrl?.let { lastDetectedByPageAndTab[pageKey(it, tabId)] = withLicense }
             if (!isDuplicate) {
                 logger.log(
                     DiagCategory.SNIFFER,
                     DiagLevel.INFO,
                     "Stream detected",
                     mapOf(
-                        "url" to detected.url,
-                        "format" to detected.format.name,
+                        "url" to withLicense.url,
+                        "format" to withLicense.format.name,
                         "source" to source.name,
                         "headers" to diagnosticHeaders(headers).toString(),
                     ),
                 )
-                listeners.forEach { it.onStreamDetected(detected) }
+                listeners.forEach { it.onStreamDetected(withLicense) }
             }
-            observationListeners.forEach { it.onStreamObserved(detected, pageUrl, tabId) }
-            return if (isDuplicate) null else detected
+            observationListeners.forEach { it.onStreamObserved(withLicense, pageUrl, tabId) }
+            return if (isDuplicate) null else withLicense
         }
     }
 

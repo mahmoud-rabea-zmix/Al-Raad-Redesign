@@ -18,6 +18,7 @@ data class SavedPlaybackSession(
     val subtitlesDisabled: Boolean,
     val subtitleLanguage: String?,
     val resizeMode: Int,
+    val audioLanguage: String? = null,
 )
 
 /**
@@ -58,6 +59,7 @@ internal class PlaybackSessionStore(context: Context) {
         if (session.qualityHeight != null) root.put("qualityHeight", session.qualityHeight)
         root.put("subtitlesDisabled", session.subtitlesDisabled)
         if (session.subtitleLanguage != null) root.put("subtitleLanguage", session.subtitleLanguage)
+        if (session.audioLanguage != null) root.put("audioLanguage", session.audioLanguage)
         root.put("resizeMode", session.resizeMode)
         val request = session.request
         val requestJson = JSONObject()
@@ -121,6 +123,7 @@ internal class PlaybackSessionStore(context: Context) {
             qualityHeight = if (root.has("qualityHeight")) root.optInt("qualityHeight") else null,
             subtitlesDisabled = root.optBoolean("subtitlesDisabled", false),
             subtitleLanguage = root.optString("subtitleLanguage", null),
+            audioLanguage = root.optString("audioLanguage", null),
             resizeMode = root.optInt("resizeMode", androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT),
         )
     }

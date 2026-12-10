@@ -20,7 +20,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alraad.core.common.contracts.StreamSource
+import com.alraad.feature.browser.sniffer.StreamVariant
+
+/** How a link was captured, in the sheet and the diagnostics log alike. */
+internal fun sourceLabel(source: StreamSource): String =
+    when (source) {
+        StreamSource.NETWORK -> "شبكة"
+        StreamSource.JS_BRIDGE -> "جسر JS"
+        StreamSource.DOM -> "عناصر الصفحة"
+        StreamSource.IFRAME -> "إطار"
+        StreamSource.REMOTE -> "عن بعد"
+    }
+
+/** "1080p • 720p" from master variants; null when the link lists no qualities. */
+internal fun qualityLabel(variants: List<StreamVariant>): String? {
+    if (variants.isEmpty()) return null
+    val labels =
+        variants.mapNotNull { variant ->
+            variant.resolution ?: variant.bandwidth?.let { "${it / 1_000_000} Mbps" }
+        }
+    return labels.ifEmpty { null }?.joinToString(" • ")
+}
 
 /** Arabic actions for distinct links detected on the current page. */
 @Composable
@@ -29,6 +52,7 @@ fun DetectedStreamPicker(
     onPlay: (DetectedStreamItem) -> Unit,
     onCopy: (DetectedStreamItem) -> Unit,
     onSave: (DetectedStreamItem, String) -> Unit,
+    onCopyLicense: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) {
@@ -64,6 +88,40 @@ fun DetectedStreamPicker(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
+        // How this link was captured (network / JS bridge / page elements /
+        // iframe), plus the qualities its master playlist lists, if any.
+        Text(
+            buildString {
+                append(sourceLabel(selected.stream.source))
+                qualityLabel(selected.variants)?.let { append(" · جودات: $it") }
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        // A DRM license URL captured for this link: the player needs it to
+        // play, and the link alone is useless without it. Shown with its own
+        // copy button so the correct license can be seen and taken.
+        selected.stream.drmLicenseUrl?.let { licenseUrl ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "ترخيص:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    licenseUrl,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { onCopyLicense(licenseUrl) }) { Text("نسخ الترخيص") }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
                 keyboardController?.hide()

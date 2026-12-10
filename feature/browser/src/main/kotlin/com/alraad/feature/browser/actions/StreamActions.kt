@@ -42,9 +42,17 @@ class StreamActions
         }
 
         fun copyUrl(stream: StreamUrl) {
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("stream url", stream.url))
+            copyText(stream.url, "stream url")
             logger.log(DiagCategory.SNIFFER, DiagLevel.INFO, "URL copied", mapOf("url" to stream.url))
+        }
+
+        /** Copies any captured text (for example a DRM license URL) to the clipboard. */
+        fun copyText(
+            text: String,
+            label: String = "text",
+        ) {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
         }
 
         suspend fun saveToLibrary(

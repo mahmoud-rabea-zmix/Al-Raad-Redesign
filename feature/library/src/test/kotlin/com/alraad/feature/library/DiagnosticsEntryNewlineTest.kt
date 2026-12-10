@@ -59,8 +59,8 @@ class DiagnosticsEntryNewlineTest {
     @Test fun `entry details are separated by a real newline not a literal backslash n`() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val viewModel =
-            testBlocklistDeps(settings, logger).let { (store, updater, adBlocker) ->
-                SettingsDiagnosticsViewModel(settings, logger, store, updater, adBlocker)
+            testBlocklistDeps(settings, logger).let { (context, adBlocker) ->
+                SettingsDiagnosticsViewModel(settings, logger, context, adBlocker)
             }
         composeRule.setContent { DiagnosticsScreen(viewModel = viewModel, onExport = {}, onCopy = {}) }
         composeRule.onNodeWithText("url=https://example.test/a\nstatus=503").assertIsDisplayed()

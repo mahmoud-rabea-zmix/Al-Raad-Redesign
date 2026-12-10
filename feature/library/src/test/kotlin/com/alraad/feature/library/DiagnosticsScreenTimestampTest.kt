@@ -58,8 +58,8 @@ class DiagnosticsScreenTimestampTest {
     @Test fun `diagnostics row displays the formatted timestamp`() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val viewModel =
-            testBlocklistDeps(fakeSettings, fakeLogger).let { (store, updater, adBlocker) ->
-                SettingsDiagnosticsViewModel(fakeSettings, fakeLogger, store, updater, adBlocker)
+            testBlocklistDeps(fakeSettings, fakeLogger).let { (context, adBlocker) ->
+                SettingsDiagnosticsViewModel(fakeSettings, fakeLogger, context, adBlocker)
             }
         composeRule.setContent { com.alraad.feature.library.settings.DiagnosticsScreen(viewModel = viewModel, onExport = {}, onCopy = {}) }
         composeRule.onNodeWithText(formatTimestamp(entry.timestamp)).assertIsDisplayed()

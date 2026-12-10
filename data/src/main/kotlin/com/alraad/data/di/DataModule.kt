@@ -6,8 +6,11 @@ import com.alraad.core.common.contracts.BookmarksRepository
 import com.alraad.core.common.contracts.HistoryRepository
 import com.alraad.core.common.contracts.SavedStreamsRepository
 import com.alraad.core.common.contracts.SettingsRepository
+import com.alraad.core.common.contracts.UserScriptReportStore
+import com.alraad.core.common.contracts.UserScriptRepository
 import com.alraad.data.db.AlRaadDatabase
 import com.alraad.data.repo.DataStoreSettingsRepository
+import com.alraad.data.repo.DataStoreUserScriptRepository
 import com.alraad.data.repo.RoomBookmarksRepository
 import com.alraad.data.repo.RoomHistoryRepository
 import com.alraad.data.repo.RoomSavedStreamsRepository
@@ -39,6 +42,11 @@ object DatabaseModule {
     @Provides fun provideSavedStreamDao(db: AlRaadDatabase) = db.savedStreamDao()
 
     @Provides fun provideDiagnosticsLogDao(db: AlRaadDatabase) = db.diagnosticsLogDao()
+
+    /** One shared in-memory store for user-script results. */
+    @Provides
+    @Singleton
+    fun provideUserScriptReportStore() = UserScriptReportStore()
 }
 
 @Module
@@ -51,4 +59,6 @@ abstract class RepositoryModule {
     @Binds abstract fun bindSavedStreamsRepository(impl: RoomSavedStreamsRepository): SavedStreamsRepository
 
     @Binds abstract fun bindSettingsRepository(impl: DataStoreSettingsRepository): SettingsRepository
+
+    @Binds abstract fun bindUserScriptRepository(impl: DataStoreUserScriptRepository): UserScriptRepository
 }

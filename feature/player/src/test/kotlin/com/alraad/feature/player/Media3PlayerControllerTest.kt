@@ -1,6 +1,9 @@
 package com.alraad.feature.player
 
 import android.net.Uri
+import androidx.media3.common.PlaybackException
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.test.core.app.ApplicationProvider
 import com.alraad.core.common.contracts.DiagCategory
@@ -13,7 +16,9 @@ import com.alraad.core.common.contracts.StreamUrl
 import com.alraad.core.common.contracts.SubtitleTrack
 import com.alraad.feature.player.impl.Media3PlayerController
 import com.alraad.feature.player.impl.PlaybackRequestHeaderRouter
+import com.alraad.feature.player.impl.deepestCause
 import com.alraad.feature.player.impl.externalSubtitleTrack
+import com.alraad.feature.player.impl.httpStatusOf
 import com.alraad.feature.player.impl.isActiveRequest
 import com.alraad.feature.player.impl.switchSource
 import kotlinx.coroutines.flow.Flow
@@ -372,5 +377,27 @@ class Media3PlayerControllerTest {
             )
         assertEquals("https://page.example/watch", headers["Referer"])
         assertEquals("session=abc", headers["Cookie"])
+    }
+
+    @Test fun `httpStatusOf surfaces the response code behind a playback failure`() {
+        val dataSpec = DataSpec(Uri.parse("https://cdn.example.com/video.m3u8"))
+        val cause =
+            HttpDataSource.InvalidResponseCodeException(403, "Forbidden", null, emptyMap(), dataSpec, ByteArray(0))
+        val error = PlaybackException("Source error", cause, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
+        assertEquals(403, httpStatusOf(error))
+        assertEquals(cause, deepestCause(error))
+    }
+
+    @Test fun `httpStatusOf is null when no http response code exists`() {
+        val plain =
+            PlaybackException(
+                "Source error",
+                java.io.IOException("boom"),
+                PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+            )
+        assertNull(httpStatusOf(plain))
+        val noCause = PlaybackException("Source error", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
+        assertNull(httpStatusOf(noCause))
+        assertNull(deepestCause(noCause))
     }
 }

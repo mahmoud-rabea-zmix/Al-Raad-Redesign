@@ -11,8 +11,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +36,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.alraad.core.designsystem.theme.AlRaadColors
 import com.alraad.core.designsystem.theme.AlRaadShapes
+import com.alraad.feature.library.ui.RefreshState
 
 /**
  * Coil poster card — 16:9, 16dp radius, gradient overlay, press scale 0.97.
@@ -47,6 +52,9 @@ fun PosterCard(
     showPlayBadge: Boolean = true,
     // e.g. "1080p", "NEW", "DRM"
     badgeText: String? = null,
+    // Library refresh: null hides the button (items without a source page).
+    refreshState: RefreshState? = null,
+    onRefresh: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -60,7 +68,14 @@ fun PosterCard(
                 .background(AlRaadColors.Surface)
                 .clickable(interactionSource = interaction, indication = null) { onClick() },
     ) {
-        PosterImageBox(title = title, posterUrl = posterUrl, showPlayBadge = showPlayBadge, badgeText = badgeText)
+        PosterImageBox(
+            title = title,
+            posterUrl = posterUrl,
+            showPlayBadge = showPlayBadge,
+            badgeText = badgeText,
+            refreshState = refreshState,
+            onRefresh = onRefresh,
+        )
         Column(modifier = Modifier.padding(12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
             Text(meta, style = MaterialTheme.typography.labelSmall, color = AlRaadColors.TextSecondary, maxLines = 1)
@@ -74,6 +89,8 @@ private fun PosterImageBox(
     posterUrl: String?,
     showPlayBadge: Boolean,
     badgeText: String?,
+    refreshState: RefreshState?,
+    onRefresh: (() -> Unit)?,
 ) {
     Box(
         modifier =
@@ -111,6 +128,56 @@ private fun PosterImageBox(
         // Quality / DRM badge — top-end
         if (badgeText != null) {
             QualityBadge(badgeText = badgeText, modifier = Modifier.align(Alignment.TopEnd))
+        }
+        // Library refresh — top-start; the nested click consumes the tap
+        // so it never triggers the card's play onClick.
+        if (onRefresh != null) {
+            RefreshButton(
+                state = refreshState,
+                onClick = onRefresh,
+                modifier = Modifier.align(Alignment.TopStart),
+            )
+        }
+    }
+}
+
+/**
+ * Library refresh button. Null state means idle (gold icon); refreshing
+ * spins, success shows a green check, failure shows a red icon (retry).
+ */
+@Composable
+private fun RefreshButton(
+    state: RefreshState?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .padding(8.dp)
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(Color(0xCC000000))
+                .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        when (state) {
+            RefreshState.REFRESHING -> {
+                CircularProgressIndicator(
+                    color = AlRaadColors.AccentGold,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            RefreshState.SUCCESS -> {
+                Icon(Icons.Default.Check, null, tint = AlRaadColors.Success, modifier = Modifier.size(18.dp))
+            }
+            RefreshState.FAILED -> {
+                Icon(Icons.Default.Refresh, null, tint = AlRaadColors.Error, modifier = Modifier.size(18.dp))
+            }
+            null -> {
+                Icon(Icons.Default.Refresh, null, tint = AlRaadColors.AccentGold, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }

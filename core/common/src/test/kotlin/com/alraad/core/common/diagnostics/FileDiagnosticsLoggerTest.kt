@@ -59,7 +59,7 @@ class FileDiagnosticsLoggerTest {
         runTest {
             val file = tmp.newFile("diag.log")
             val logger = logger(file)
-            logger.log(DiagCategory.APP, DiagLevel.ERROR, "boom")
+            logger.log(DiagCategory.PLAYER, DiagLevel.ERROR, "boom")
             logger.clear()
             assertTrue(logger.observeLogs().first().isEmpty())
             assertEquals("", logger.exportAsText())
@@ -100,11 +100,11 @@ class FileDiagnosticsLoggerTest {
                     "semicolon;key" to "v;v",
                     "plus" to "a+b c",
                 )
-            logger(file).log(DiagCategory.WEBVIEW, DiagLevel.INFO, "raw=message; with; semis", nasty)
+            logger(file).log(DiagCategory.SNIFFER, DiagLevel.INFO, "raw=message; with; semis", nasty)
 
             val reloaded = logger(file)
             val entries = reloaded.observeLogs().first { it.isNotEmpty() }
-            val entry = entries.single { it.category == DiagCategory.WEBVIEW }
+            val entry = entries.single { it.category == DiagCategory.SNIFFER }
             assertEquals("[REDACTED]", entry.details["Cookie"])
             assertEquals("line1\nline2\r\nline3\ttab", entry.details["multiline"])
             assertEquals("v;v", entry.details["semicolon;key"])
@@ -129,7 +129,7 @@ class FileDiagnosticsLoggerTest {
         runTest {
             val file = tmp.newFile("diag-legacy-secrets.log")
             file.writeText(
-                "1700000000000\tWEBVIEW\tERROR\trequest https://a.example/p?access_token=old-token" +
+                "1700000000000\tSNIFFER\tERROR\trequest https://a.example/p?access_token=old-token" +
                     "\tCookie=session=old-cookie;Authorization=Bearer old-auth\n",
             )
 
@@ -151,7 +151,7 @@ class FileDiagnosticsLoggerTest {
     fun `legacy v1 lines remain readable`() =
         runTest {
             val file = tmp.newFile("diag-legacy.log")
-            file.writeText("1700000000000\tWEBVIEW\tERROR\told message\turl=https://a.example\n")
+            file.writeText("1700000000000\tSNIFFER\tERROR\told message\turl=https://a.example\n")
             val entries = logger(file).observeLogs().first { it.isNotEmpty() }
             assertEquals("old message", entries.single().message)
             assertEquals("https://a.example", entries.single().details["url"])
@@ -163,7 +163,7 @@ class FileDiagnosticsLoggerTest {
             val file = tmp.newFile("diag-async.log")
             file.delete()
             val logger = logger(file)
-            repeat(50) { logger.log(DiagCategory.ADBLOCK, DiagLevel.DEBUG, "Blocked", mapOf("n" to "$it")) }
+            repeat(50) { logger.log(DiagCategory.SNIFFER, DiagLevel.DEBUG, "Stream detected", mapOf("n" to "$it")) }
             // The caller (a WebView request thread) did no disk work: nothing is written yet.
             assertFalse(file.exists())
             val lines = logger.exportAsText().lines()
@@ -177,16 +177,16 @@ class FileDiagnosticsLoggerTest {
         runTest {
             val file = tmp.newFile("diag-clear.log")
             val logger = logger(file)
-            logger.log(DiagCategory.APP, DiagLevel.INFO, "before", emptyMap())
+            logger.log(DiagCategory.PLAYER, DiagLevel.INFO, "before", emptyMap())
             logger.clear()
-            logger.log(DiagCategory.APP, DiagLevel.INFO, "after", emptyMap())
+            logger.log(DiagCategory.PLAYER, DiagLevel.INFO, "after", emptyMap())
             val exported = logger.exportAsText()
             assertFalse(exported.contains("before"))
             assertTrue(exported.contains("after"))
         }
 
     @Test
-    fun `capture lines survive a later ad-block flood`() =
+    fun `browser and ad-block noise never reaches the log`() =
         runTest {
             val file = tmp.newFile("diag-flood.log")
             val logger = logger(file, maxInMemory = 10)
@@ -203,30 +203,37 @@ class FileDiagnosticsLoggerTest {
                     "Blocked",
                     mapOf("url" to "https://ads.example/$index"),
                 )
+                logger.log(
+                    DiagCategory.WEBVIEW,
+                    DiagLevel.INFO,
+                    "Load failed",
+                    mapOf("url" to "https://a.example/$index"),
+                )
             }
             val visible = logger.observeLogs().first()
-            assertEquals(10, visible.size)
+            assertEquals(1, visible.size)
             assertTrue(visible.any { it.category == DiagCategory.SNIFFER && it.message == "Stream detected" })
             assertTrue(logger.exportAsText().contains("Stream detected"))
+            assertFalse(logger.exportAsText().contains("Blocked"))
         }
 
     @Test
-    fun `in-memory ring still drops the oldest non-capture lines`() =
+    fun `in-memory ring drops the oldest lines`() =
         runTest {
             val file = tmp.newFile("diag-ring.log")
             val logger = logger(file, maxInMemory = 10)
             repeat(15) { index ->
                 logger.log(
-                    DiagCategory.ADBLOCK,
+                    DiagCategory.SNIFFER,
                     DiagLevel.DEBUG,
-                    "Blocked",
-                    mapOf("url" to "https://ads.example/$index"),
+                    "Stream detected",
+                    mapOf("url" to "https://cdn.example/$index.m3u8"),
                 )
             }
             val visible = logger.observeLogs().first()
             assertEquals(10, visible.size)
-            assertTrue(visible.none { it.details["url"] == "https://ads.example/0" })
-            assertTrue(visible.any { it.details["url"] == "https://ads.example/14" })
+            assertTrue(visible.none { it.details["url"] == "https://cdn.example/0.m3u8" })
+            assertTrue(visible.any { it.details["url"] == "https://cdn.example/14.m3u8" })
         }
 
     @Test
@@ -240,14 +247,6 @@ class FileDiagnosticsLoggerTest {
                 "Stream detected",
                 mapOf("url" to "https://cdn.example/a.m3u8"),
             )
-            repeat(15) { index ->
-                first.log(
-                    DiagCategory.ADBLOCK,
-                    DiagLevel.DEBUG,
-                    "Blocked",
-                    mapOf("url" to "https://ads.example/$index"),
-                )
-            }
             first.exportAsText()
             val reloaded = logger(file, maxInMemory = 10)
             val visible =

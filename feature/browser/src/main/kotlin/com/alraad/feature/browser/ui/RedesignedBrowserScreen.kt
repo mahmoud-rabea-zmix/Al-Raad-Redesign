@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
@@ -96,7 +95,6 @@ fun RedesignedBrowserScreen(
     onReload: () -> Unit,
     onUrlSubmit: (String) -> Unit,
     onOpenSniffer: () -> Unit,
-    onBookmark: () -> Unit = {},
     // existing WebView goes here, unchanged
     webViewContent: @Composable () -> Unit,
 ) {
@@ -109,7 +107,6 @@ fun RedesignedBrowserScreen(
             urlText = urlText,
             onUrlTextChange = { urlText = it },
             onUrlSubmit = onUrlSubmit,
-            onBookmark = onBookmark,
         )
         // Progress — 3dp Primary; hidden on the start page, where nothing loads.
         if (progress < 1f && !showStartPage) {
@@ -150,7 +147,6 @@ private fun BrowserUrlBar(
     urlText: String,
     onUrlTextChange: (String) -> Unit,
     onUrlSubmit: (String) -> Unit,
-    onBookmark: () -> Unit,
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
@@ -190,12 +186,6 @@ private fun BrowserUrlBar(
                     }),
                 modifier = Modifier.focusRequester(focusRequester),
             )
-        }
-        IconButton(onClick = { submitUrlOrFocus(urlText, focusRequester, keyboardController, onUrlSubmit) }) {
-            Icon(Icons.Default.ArrowForward, null, tint = AlRaadColors.Primary)
-        }
-        IconButton(onClick = onBookmark, modifier = Modifier.testTag("bookmark_action")) {
-            Icon(Icons.Default.Star, "أضف إلى الإشارات", tint = AlRaadColors.AccentGold)
         }
     }
 }

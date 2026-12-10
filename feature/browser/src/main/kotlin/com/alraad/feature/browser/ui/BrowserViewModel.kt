@@ -12,16 +12,27 @@ import com.alraad.core.common.contracts.DiagnosticsLogger
 import com.alraad.core.common.contracts.HistoryEntry
 import com.alraad.core.common.contracts.HistoryRepository
 import com.alraad.core.common.contracts.PlaybackRequest
+import com.alraad.core.common.contracts.REFRESH_TAB_ID
+import com.alraad.core.common.contracts.REMOTE_TAB_PREFIX
 import com.alraad.core.common.contracts.SettingsRepository
+import com.alraad.core.common.contracts.StreamFormat
+import com.alraad.core.common.contracts.StreamResolver
+import com.alraad.core.common.contracts.StreamSource
 import com.alraad.core.common.contracts.StreamUrl
 import com.alraad.core.common.contracts.SubtitleTrack
+import com.alraad.core.common.contracts.UserScript
+import com.alraad.core.common.contracts.UserScriptReportStore
+import com.alraad.core.common.contracts.UserScriptRepository
 import com.alraad.feature.browser.actions.StreamActions
+import com.alraad.feature.browser.sniffer.M3u8VariantFetcher
 import com.alraad.feature.browser.sniffer.StreamObservationListener
+import com.alraad.feature.browser.sniffer.StreamPreflight
 import com.alraad.feature.browser.sniffer.SubtitleSniffer
-import com.alraad.feature.browser.sniffer.normalizeStreamUrl
+import com.alraad.feature.browser.sniffer.streamIdentityKey
 import com.alraad.feature.browser.tabs.TabManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
@@ -29,9 +40,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-private const val MAX_STREAMS_PER_TAB = 100
+private const val MAX_STREAMS_PER_TAB = 300
+private const val MAX_PREFLIGHT_CANDIDATES = 3
 private const val MAX_PAGE_URLS_PER_TAB = 12
 private const val MAX_SUBTITLES_PER_TAB = 100
+private const val MAX_PENDING_STREAMS_PER_TAB = 20
 
 /** A new tap burst after this long quiet counts as a new capture session. */
 private const val SESSION_QUIET_MS = 2_000L
@@ -47,7 +60,10 @@ class BrowserViewModel
         val sniffer: com.alraad.feature.browser.sniffer.StreamSniffer,
         val subtitleSniffer: SubtitleSniffer,
         private val streamActions: StreamActions,
+        private val streamResolver: StreamResolver,
         settingsRepository: SettingsRepository,
+        userScriptRepository: UserScriptRepository,
+        val userScriptReportStore: UserScriptReportStore,
         private val historyRepository: HistoryRepository,
         private val bookmarksRepository: BookmarksRepository,
     ) : ViewModel() {
@@ -55,11 +71,61 @@ class BrowserViewModel
             settingsRepository.observeSettings()
                 .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
+        /** User scripts, for injection into browsed pages (never hidden views). */
+        val userScripts: StateFlow<List<UserScript>> =
+            userScriptRepository.observeScripts()
+                .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
         /** Current-page streams, isolated by the tab that owns the originating document. */
         private val streamsByTab =
             kotlinx.coroutines.flow.MutableStateFlow<Map<String, List<DetectedStreamItem>>>(emptyMap())
         private val currentPageUrlsByTab =
             kotlinx.coroutines.flow.MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+
+        /**
+         * Streams observed before their page was recorded (network callbacks
+         * race the UI-thread page-start): held briefly, like subtitles, and
+         * attached when the page arrives instead of dropped.
+         */
+        private val pendingStreamsByTab =
+            kotlinx.coroutines.flow.MutableStateFlow<Map<String, List<DetectedStreamItem>>>(emptyMap())
+
+        /** HLS masters already checked for variants, by stream identity key. */
+        private val variantFetchAttempted = mutableSetOf<String>()
+
+        /** Playlist-variant fetch, overridable in tests to avoid the network. */
+        internal var fetchVariants: suspend (StreamUrl) -> List<com.alraad.feature.browser.sniffer.StreamVariant> =
+            M3u8VariantFetcher::fetchVariants
+
+        /** Link probe before play, overridable in tests to avoid the network. */
+        internal var preflight: suspend (StreamUrl) -> Boolean? = StreamPreflight::probe
+
+        /** One hidden discovery run per tab; cancelled on navigation or first live capture. */
+        private val remoteJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+        /**
+         * Remote capture: as soon as a page is requested, load it in a hidden
+         * WebView in parallel and pull its links — no waiting for the user to
+         * press play, and no 3-second settle. The run dies as soon as the
+         * live tab captures a stream itself, on the next navigation, or when
+         * the tab closes.
+         */
+        private fun startRemoteDiscover(
+            tabId: String,
+            url: String,
+        ) {
+            if (!isHttpUrl(url)) return
+            remoteJobs[tabId]?.cancel()
+            remoteJobs[tabId] =
+                viewModelScope.launch {
+                    runCatching { streamResolver.discover(url, tabId) }
+                }
+        }
+
+        private fun isHttpUrl(url: String): Boolean =
+            runCatching { java.net.URI(url) }.getOrNull()?.let {
+                (it.scheme.equals("http", true) || it.scheme.equals("https", true)) && !it.host.isNullOrBlank()
+            } == true
 
         /** The picker and the toolbar badge show only the latest capture session per tab. */
         val detectedStreams: StateFlow<List<DetectedStreamItem>> =
@@ -126,61 +192,164 @@ class BrowserViewModel
                         logObservation(stream, pageUrl, tabId, "dropped", "missing page URL or tab id")
                         return
                     }
+                    // Remote capture: the hidden view reports under
+                    // "remote:<liveTabId>" — attach it to the live tab as
+                    // REMOTE instead of holding it under a phantom tab.
+                    if (tabId.startsWith(REMOTE_TAB_PREFIX)) {
+                        val liveTabId = tabId.removePrefix(REMOTE_TAB_PREFIX)
+                        onStreamObserved(stream.copy(source = StreamSource.REMOTE), pageUrl, liveTabId)
+                        return
+                    }
+                    // Library refresh has its own listener; its observations
+                    // are not this tab's links.
+                    if (tabId == REFRESH_TAB_ID) return
                     val sourcePage = pageUrl
                     val sourceTabId = tabId
                     val knownTab = tabManager.state.value.tabs.any { it.id == sourceTabId }
-                    val onCurrentPage = sourcePage in currentPageUrlsByTab.value[sourceTabId].orEmpty()
-                    if (!knownTab || !onCurrentPage) {
-                        val knownPages = currentPageUrlsByTab.value[sourceTabId].orEmpty()
-                        val reason =
-                            if (!knownTab) {
-                                "tab not known to TabManager"
-                            } else {
-                                "page URL not in currentPageUrlsByTab (known pages: ${knownPages.size})"
-                            }
-                        logObservation(stream, sourcePage, sourceTabId, "dropped", reason)
+                    if (!knownTab) {
+                        logObservation(stream, sourcePage, sourceTabId, "dropped", "tab not known to TabManager")
                         return
                     }
-                    val now = System.currentTimeMillis()
-                    val sessionId = sessionForObservation(sourceTabId, now)
-                    val pageTitle =
-                        tabManager.state.value.tabs.firstOrNull { it.id == sourceTabId }?.title.orEmpty()
-                    val existing = streamsByTab.value[sourceTabId].orEmpty()
-                    val normalized = normalizeStreamUrl(stream.url)
-                    val existingIndex = existing.indexOfFirst { normalizeStreamUrl(it.stream.url) == normalized }
-                    val title =
-                        if (existingIndex >= 0) {
-                            // Re-observation of a known link keeps its title and position.
-                            existing[existingIndex].title
-                        } else {
-                            streamTitle(pageTitle, stream, existing.size)
-                        }
-                    val item =
-                        DetectedStreamItem(
-                            stream = stream,
-                            sourcePageUrl = sourcePage,
-                            sourceTabId = sourceTabId,
-                            title = title,
-                            detectedAt = now,
-                            sessionId = sessionId,
-                        )
-                    streamsByTab.update { current ->
-                        val previous = current[sourceTabId].orEmpty()
-                        val index = previous.indexOfFirst { normalizeStreamUrl(it.stream.url) == normalized }
-                        val updated =
-                            if (index >= 0) {
-                                val old = previous[index]
-                                previous.toMutableList().apply {
-                                    set(index, item.copy(title = old.title, detectedAt = old.detectedAt))
-                                }
-                            } else {
-                                previous + item
-                            }
-                        current + (sourceTabId to updated.takeLast(MAX_STREAMS_PER_TAB))
+                    val onCurrentPage = sourcePage in currentPageUrlsByTab.value[sourceTabId].orEmpty()
+                    if (!onCurrentPage) {
+                        // The page-start callback has not recorded this page
+                        // yet (or the tab's page set was reset by a redirect):
+                        // hold the observation briefly instead of dropping it.
+                        holdPendingStream(stream, sourcePage, sourceTabId)
+                        return
                     }
-                    logObservation(stream, sourcePage, sourceTabId, "accepted", "session=$sessionId")
+                    acceptStream(stream, sourcePage, sourceTabId)
                 }
             }
+
+        private fun holdPendingStream(
+            stream: StreamUrl,
+            sourcePage: String,
+            sourceTabId: String,
+        ) {
+            val now = System.currentTimeMillis()
+            val sessionId = sessionForObservation(sourceTabId, now)
+            val pageTitle =
+                tabManager.state.value.tabs.firstOrNull { it.id == sourceTabId }?.title.orEmpty()
+            val existing = pendingStreamsByTab.value[sourceTabId].orEmpty()
+            val identity = streamIdentityKey(stream.url)
+            if (existing.any { streamIdentityKey(it.stream.url) == identity }) return
+            val item =
+                DetectedStreamItem(
+                    stream = stream,
+                    sourcePageUrl = sourcePage,
+                    sourceTabId = sourceTabId,
+                    title = streamTitle(pageTitle, stream, existing.size),
+                    detectedAt = now,
+                    sessionId = sessionId,
+                )
+            pendingStreamsByTab.update { current ->
+                val updated = (current[sourceTabId].orEmpty() + item).takeLast(MAX_PENDING_STREAMS_PER_TAB)
+                current + (sourceTabId to updated)
+            }
+            logObservation(stream, sourcePage, sourceTabId, "held", "page not recorded yet")
+        }
+
+        /** Attaches an accepted observation to its tab, fetching master variants for HLS. */
+        private fun acceptStream(
+            stream: StreamUrl,
+            sourcePage: String,
+            sourceTabId: String,
+        ) {
+            val now = System.currentTimeMillis()
+            val sessionId = sessionForObservation(sourceTabId, now)
+            val pageTitle =
+                tabManager.state.value.tabs.firstOrNull { it.id == sourceTabId }?.title.orEmpty()
+            val existing = streamsByTab.value[sourceTabId].orEmpty()
+            // A media playlist listed by a known master on this page is
+            // covered by that master row already — never a second row.
+            if (existing.any { item -> item.variants.any { it.url == stream.url } }) {
+                logObservation(stream, sourcePage, sourceTabId, "dropped", "covered by master playlist")
+                return
+            }
+            val identity = streamIdentityKey(stream.url)
+            val existingIndex = existing.indexOfFirst { streamIdentityKey(it.stream.url) == identity }
+            val title =
+                if (existingIndex >= 0) {
+                    // Re-observation of a known link keeps its title and position.
+                    existing[existingIndex].title
+                } else {
+                    streamTitle(pageTitle, stream, existing.size)
+                }
+            val item =
+                DetectedStreamItem(
+                    stream = stream,
+                    sourcePageUrl = sourcePage,
+                    sourceTabId = sourceTabId,
+                    title = title,
+                    detectedAt = now,
+                    sessionId = sessionId,
+                )
+            streamsByTab.update { current ->
+                val previous = current[sourceTabId].orEmpty()
+                val index = previous.indexOfFirst { streamIdentityKey(it.stream.url) == identity }
+                val updated =
+                    if (index >= 0) {
+                        val old = previous[index]
+                        // Re-observation of the same content (fresh token,
+                        // another source): keep the old title and first-seen
+                        // time, but take the fresh URL, the stronger capture
+                        // source, and the union of the headers — a later
+                        // observation must never weaken the row. The DRM
+                        // license rides along the same way: newest wins when
+                        // present, otherwise the known one is kept.
+                        val mergedStream =
+                            item.stream.copy(
+                                source =
+                                    if (sourceStrength(old.stream.source) >= sourceStrength(item.stream.source)) {
+                                        old.stream.source
+                                    } else {
+                                        item.stream.source
+                                    },
+                                headers = old.stream.headers + item.stream.headers,
+                                drmLicenseUrl = item.stream.drmLicenseUrl ?: old.stream.drmLicenseUrl,
+                                drmLicenseRequestHeaders =
+                                    old.stream.drmLicenseRequestHeaders + item.stream.drmLicenseRequestHeaders,
+                            )
+                        previous.toMutableList().apply {
+                            set(index, item.copy(stream = mergedStream, title = old.title, detectedAt = old.detectedAt))
+                        }
+                    } else {
+                        previous + item
+                    }
+                current + (sourceTabId to updated.takeLast(MAX_STREAMS_PER_TAB))
+            }
+            logObservation(stream, sourcePage, sourceTabId, "accepted", "session=$sessionId")
+            if (existingIndex < 0) fetchMasterVariants(item)
+            // The live tab found its own link: the hidden duplicate is done.
+            if (stream.source != StreamSource.REMOTE) remoteJobs[sourceTabId]?.cancel()
+        }
+
+        /** One fetch per HLS master: attaches its quality variants and drops covered media rows. */
+        private fun fetchMasterVariants(item: DetectedStreamItem) {
+            if (item.stream.format != StreamFormat.HLS) return
+            val identity = streamIdentityKey(item.stream.url)
+            synchronized(variantFetchAttempted) {
+                if (!variantFetchAttempted.add(identity)) return
+            }
+            viewModelScope.launch {
+                val variants = fetchVariants(item.stream)
+                if (variants.isEmpty()) return@launch
+                streamsByTab.update { current ->
+                    val list = current[item.sourceTabId].orEmpty()
+                    val index = list.indexOfFirst { streamIdentityKey(it.stream.url) == identity }
+                    if (index < 0) return@update current
+                    val variantUrls = variants.map { it.url }.toSet()
+                    val updated =
+                        list.filterNot { other ->
+                            other !== list[index] && other.stream.url in variantUrls
+                        }.map { other ->
+                            if (other === list[index]) other.copy(variants = variants) else other
+                        }
+                    current + (item.sourceTabId to updated)
+                }
+            }
+        }
 
         private fun logObservation(
             stream: StreamUrl,
@@ -248,7 +417,10 @@ class BrowserViewModel
                         currentPageUrlsByTab.update { current -> current.filterKeys { it in liveTabIds } }
                         subtitlesByTab.update { current -> current.filterKeys { it in liveTabIds } }
                         pendingSubtitlesByTab.update { current -> current.filterKeys { it in liveTabIds } }
+                        pendingStreamsByTab.update { current -> current.filterKeys { it in liveTabIds } }
                     }
+                    val closedTabs = remoteJobs.keys - liveTabIds
+                    closedTabs.forEach { remoteJobs.remove(it)?.cancel() }
                 }
             }
         }
@@ -295,7 +467,17 @@ class BrowserViewModel
                 pendingSubtitlesByTab.update { current ->
                     if (remaining.isEmpty()) current - tabId else current + (tabId to remaining)
                 }
+
+                val pendingStreams = pendingStreamsByTab.value[tabId].orEmpty()
+                val readyStreams = pendingStreams.filter { it.sourcePageUrl in updatedUrls }
+                val remainingStreams =
+                    if (startsNewNavigation) emptyList() else pendingStreams.filterNot { it.sourcePageUrl in updatedUrls }
+                pendingStreamsByTab.update { current ->
+                    if (remainingStreams.isEmpty()) current - tabId else current + (tabId to remainingStreams)
+                }
+                readyStreams.forEach { acceptStream(it.stream, it.sourcePageUrl, tabId) }
             }
+            if (startsNewNavigation) startRemoteDiscover(tabId, url)
         }
 
         private fun mergeSubtitleTracks(
@@ -322,21 +504,49 @@ class BrowserViewModel
                         it.sourcePageUrl == item.sourcePageUrl && it.sessionId == item.sessionId
                     },
                 )
-            val selectedIndex = pageStreams.indexOfFirst { it.stream.url == item.stream.url }
             val sources = pageStreams.map { it.stream }.ifEmpty { listOf(item.stream) }
             val pageSubtitles =
                 subtitlesByTab.value[item.sourceTabId].orEmpty().filter {
                     it.sourceTabId == item.sourceTabId && it.sourcePageUrl == item.sourcePageUrl
                 }
-            streamActions.play(
-                PlaybackRequest(
-                    sources = sources,
-                    selectedSourceIndex = if (selectedIndex >= 0) selectedIndex else 0,
-                    subtitles = pageSubtitles,
-                    sourcePageUrl = item.sourcePageUrl,
-                    sourceTabId = item.sourceTabId,
-                ),
-            )
+            viewModelScope.launch {
+                val selected = pickPlayable(item, pageStreams)
+                val selectedIndex = pageStreams.indexOfFirst { it.stream.url == selected.stream.url }
+                streamActions.play(
+                    PlaybackRequest(
+                        sources = sources,
+                        selectedSourceIndex = if (selectedIndex >= 0) selectedIndex else 0,
+                        subtitles = pageSubtitles,
+                        sourcePageUrl = item.sourcePageUrl,
+                        sourceTabId = item.sourceTabId,
+                    ),
+                )
+            }
+        }
+
+        /**
+         * Test-before-play: probe the most reliable links in order and start
+         * with the first one that answers. A link the probe could not judge
+         * (timeout, 5xx) never blocks playback, and when nothing answers the
+         * picked link plays anyway unless it is provably dead — the player
+         * may still succeed where a probe failed, so the probe only ever
+         * reorders, never refuses.
+         */
+        private suspend fun pickPlayable(
+            picked: DetectedStreamItem,
+            candidates: List<DetectedStreamItem>,
+        ): DetectedStreamItem {
+            val probedCandidates = candidates.take(MAX_PREFLIGHT_CANDIDATES)
+            val probed = linkedMapOf<DetectedStreamItem, Boolean?>()
+            for (candidate in probedCandidates) {
+                val result = preflight(candidate.stream)
+                probed[candidate] = result
+                if (result == true) return candidate
+            }
+            return when {
+                probed[picked] != false -> picked
+                else -> probedCandidates.firstOrNull { probed[it] == null } ?: picked
+            }
         }
 
         /** Last page reported by the WebView as finished loading; basis for bookmarking. */
@@ -391,6 +601,9 @@ class BrowserViewModel
 
         /** Copies the detected stream URL to the clipboard. */
         fun copyStream(item: DetectedStreamItem) = streamActions.copyUrl(item.stream)
+
+        /** Copies a captured DRM license URL to the clipboard. */
+        fun copyLicenseUrl(licenseUrl: String) = streamActions.copyText(licenseUrl, "license url")
 
         /** Saves the selected stream with the exact request headers and source page. */
         fun saveStream(

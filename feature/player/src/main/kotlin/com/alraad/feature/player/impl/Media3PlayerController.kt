@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -102,6 +103,9 @@ class Media3PlayerController
         private val heldSubtitleLanguage = MutableStateFlow<String?>(null)
         private val heldSubtitlesDisabled = MutableStateFlow(false)
 
+        /** Held audio preference, synced from the player's audio selection. */
+        private val heldAudioLanguage = MutableStateFlow<String?>(null)
+
         /** Held resize mode (AspectRatioFrameLayout constant), re-applied after rebuilds. */
         private val _resizeMode = MutableStateFlow(AspectRatioFrameLayout.RESIZE_MODE_FIT)
         val resizeMode: StateFlow<Int> = _resizeMode
@@ -172,6 +176,14 @@ class Media3PlayerController
                     "format" to stream.format.name,
                     "headers" to stream.headers.toString(),
                     "subtitleCount" to request.subtitles.size.toString(),
+                    // Presence only, never the value: tells the next
+                    // diagnosis whether the player even had a cookie to send.
+                    "cookie" to
+                        runCatching { android.webkit.CookieManager.getInstance().getCookie(stream.url) }
+                            .fold(
+                                onSuccess = { if (it.isNullOrBlank()) "absent" else "present" },
+                                onFailure = { "unknown" },
+                            ),
                 ),
             )
             // Hand the stream to the PLAYER route BEFORE any fallible construction:
@@ -229,6 +241,11 @@ class Media3PlayerController
                             "url" to stream.url,
                             "code" to error.errorCodeName,
                             "message" to (error.message ?: ""),
+                            // The HTTP status behind the failure (403? 404?
+                            // nothing?) — without it a "Source error" says
+                            // nothing about what the server refused.
+                            "httpStatus" to (httpStatusOf(error)?.toString() ?: "unknown"),
+                            "cause" to (deepestCause(error)?.javaClass?.simpleName ?: "unknown"),
                         ),
                     )
                     onPlaybackError(error)
@@ -300,6 +317,7 @@ class Media3PlayerController
                     .apply {
                         if (heldSubtitlesDisabled.value) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                         heldSubtitleLanguage.value?.let { setPreferredTextLanguage(it) }
+                        heldAudioLanguage.value?.let { setPreferredAudioLanguage(it) }
                     }
                     .build()
             player.setPlaybackSpeed(_playbackSpeed.value)
@@ -366,6 +384,13 @@ class Media3PlayerController
             }
         }
 
+        /** Syncs the held audio preference from the player's actual audio selection. */
+        fun rememberAudioSelection(player: Player) {
+            val audioGroup = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO } ?: return
+            val selected = (0 until audioGroup.length).firstOrNull { audioGroup.isTrackSelected(it) }
+            heldAudioLanguage.value = selected?.let { audioGroup.getTrackFormat(it).language }
+        }
+
         /** Re-saves the session with the live playback position (periodic + on-stop). */
         fun saveSessionPosition() {
             if (_currentPlaybackRequest.value == null) return
@@ -382,6 +407,7 @@ class Media3PlayerController
                     qualityHeight = _qualityLimit.value?.maxHeight,
                     subtitlesDisabled = heldSubtitlesDisabled.value,
                     subtitleLanguage = heldSubtitleLanguage.value,
+                    audioLanguage = heldAudioLanguage.value,
                     resizeMode = _resizeMode.value,
                 ),
             )
@@ -398,6 +424,7 @@ class Media3PlayerController
             _qualityLimit.value = saved.qualityHeight?.let { QualityLimit(it) }
             heldSubtitlesDisabled.value = saved.subtitlesDisabled
             heldSubtitleLanguage.value = saved.subtitleLanguage
+            heldAudioLanguage.value = saved.audioLanguage
             _resizeMode.value = saved.resizeMode
             pendingResumePosition = saved.positionMs
             _currentStream.value = saved.request.selectedStream
@@ -517,6 +544,23 @@ internal object PlaybackRequestHeaderRouter {
             "origin",
             "referer",
         )
+}
+
+/** The HTTP status behind a playback failure, when the cause chain carries one. */
+internal fun httpStatusOf(error: PlaybackException): Int? {
+    var cause: Throwable? = error.cause
+    while (cause != null) {
+        if (cause is HttpDataSource.InvalidResponseCodeException) return cause.responseCode
+        cause = cause.cause
+    }
+    return null
+}
+
+/** The deepest cause of a playback failure, for the error log's cause label. */
+internal fun deepestCause(error: PlaybackException): Throwable? {
+    var cause: Throwable? = error.cause
+    while (cause?.cause != null) cause = cause.cause
+    return cause
 }
 
 /** Builds the Media3 [MediaSource] for a request: format, DRM config, external subtitles. */

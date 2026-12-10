@@ -6,7 +6,7 @@ package com.alraad.core.common.contracts
 
 enum class StreamFormat { HLS, DASH, MP4, WEBM, MKV, UNKNOWN }
 
-enum class StreamSource { NETWORK, JS_BRIDGE, DOM }
+enum class StreamSource { NETWORK, JS_BRIDGE, DOM, IFRAME, REMOTE }
 
 data class StreamUrl(
     val url: String,
@@ -85,6 +85,17 @@ interface AdBlocker {
         sourceUrl: String,
         resourceType: String,
     ): Boolean = shouldBlock(url)
+
+    /**
+     * Synchronous fast path for request interception. Returns null when the
+     * answer is not ready from in-memory state; the caller then uses
+     * [shouldBlock]. Engines that do not offer one keep this default.
+     */
+    fun shouldBlockNow(
+        url: String,
+        sourceUrl: String,
+        resourceType: String,
+    ): Boolean? = null
 
     suspend fun cosmeticCss(host: String): String
 }

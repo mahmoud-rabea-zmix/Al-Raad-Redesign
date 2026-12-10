@@ -74,8 +74,8 @@ class DiagnosticsScreenSecurityTest {
                 override suspend fun update(settings: AppSettings) = Unit
             }
         val viewModel =
-            testBlocklistDeps(settings, logger).let { (store, updater, adBlocker) ->
-                SettingsDiagnosticsViewModel(settings, logger, store, updater, adBlocker)
+            testBlocklistDeps(settings, logger).let { (context, adBlocker) ->
+                SettingsDiagnosticsViewModel(settings, logger, context, adBlocker)
             }
         var copied = ""
         var exported = ""

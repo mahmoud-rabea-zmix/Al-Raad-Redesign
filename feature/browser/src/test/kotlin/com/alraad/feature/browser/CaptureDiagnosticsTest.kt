@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.alraad.core.adblocker.impl.WebViewIntegrationHelper
 import com.alraad.core.common.contracts.AppSettings
 import com.alraad.core.common.contracts.DiagCategory
+import com.alraad.core.common.contracts.UserScriptReportStore
 import com.alraad.core.common.fakes.FakeAdBlocker
 import com.alraad.core.common.fakes.FakeBookmarksRepository
 import com.alraad.core.common.fakes.FakeDiagnosticsLogger
@@ -14,6 +15,8 @@ import com.alraad.core.common.fakes.FakeHistoryRepository
 import com.alraad.core.common.fakes.FakePlayerController
 import com.alraad.core.common.fakes.FakeSavedStreamsRepository
 import com.alraad.core.common.fakes.FakeSettingsRepository
+import com.alraad.core.common.fakes.FakeStreamResolver
+import com.alraad.core.common.fakes.FakeUserScriptRepository
 import com.alraad.feature.browser.actions.StreamActions
 import com.alraad.feature.browser.sniffer.StreamSniffer
 import com.alraad.feature.browser.sniffer.SubtitleSniffer
@@ -99,7 +102,10 @@ class CaptureDiagnosticsTest {
                         FakeSavedStreamsRepository(),
                         logger,
                     ),
+                streamResolver = FakeStreamResolver(),
                 settingsRepository = FakeSettingsRepository(),
+                userScriptRepository = FakeUserScriptRepository(),
+                userScriptReportStore = UserScriptReportStore(),
                 historyRepository = FakeHistoryRepository(),
                 bookmarksRepository = FakeBookmarksRepository(),
             )
@@ -118,7 +124,10 @@ class CaptureDiagnosticsTest {
         )
     }
 
-    private fun fakeRequest(url: String, isMainFrame: Boolean): WebResourceRequest =
+    private fun fakeRequest(
+        url: String,
+        isMainFrame: Boolean,
+    ): WebResourceRequest =
         object : WebResourceRequest {
             override fun getUrl(): Uri = Uri.parse(url)
 
@@ -229,7 +238,26 @@ class CaptureDiagnosticsTest {
         val observe = createRequestObservedHandler(environment, associator, tab, handlers)
 
         // A late subresource from the old page, after navigating to pageB.
-        observe("https://cdn.example/old.m3u8", emptyMap(), pageA)
+        observe("https://cdn.example/old.m3u8", emptyMap(), pageA, "GET")
         assertTrue(viewModel.detectedStreams.value.isEmpty())
+    }
+
+    @Test
+    fun `observations with a lost page URL fall back to the tab URL instead of dropping`() {
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        val handlers =
+            BrowserHandlers(actions = BrowserActions(onPageStarted = viewModel::recordPageStarted))
+        val observe = createRequestObservedHandler(environment, associator, tab, handlers)
+
+        // A rebuilt sniffer client (pool detach/re-attach, e.g. after the
+        // player screen opens) has no cached page URL, while the loaded page
+        // keeps fetching: the observation must attach to the tab's page, not
+        // drop as "missing page URL or tab id".
+        observe("https://cdn.example/video.m3u8", emptyMap(), null, "GET")
+        val items = viewModel.detectedStreams.value
+        assertEquals(1, items.size)
+        assertEquals("https://cdn.example/video.m3u8", items.single().stream.url)
     }
 }

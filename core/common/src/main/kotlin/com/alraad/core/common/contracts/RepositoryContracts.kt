@@ -70,3 +70,11 @@ interface SettingsRepository {
 
     suspend fun update(settings: AppSettings)
 }
+
+interface UserScriptRepository {
+    fun observeScripts(): Flow<List<UserScript>>
+
+    suspend fun save(script: UserScript)
+
+    suspend fun delete(id: String)
+}

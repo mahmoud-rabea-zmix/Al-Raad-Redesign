@@ -10,4 +10,6 @@ object Routes {
     const val HISTORY = "history"
     const val BOOKMARKS = "bookmarks"
     const val DIAGNOSTICS = "diagnostics"
+    const val USER_SCRIPTS = "user_scripts"
+    const val NETWORK = "network"
 }

@@ -4,6 +4,7 @@ import com.alraad.core.adblocker.impl.WebViewIntegrationHelper
 import com.alraad.core.common.contracts.StreamFormat
 import com.alraad.core.common.contracts.StreamSource
 import com.alraad.core.common.contracts.StreamUrl
+import com.alraad.core.common.contracts.UserScriptReportStore
 import com.alraad.core.common.fakes.FakeAdBlocker
 import com.alraad.core.common.fakes.FakeBookmarksRepository
 import com.alraad.core.common.fakes.FakeDiagnosticsLogger
@@ -11,6 +12,8 @@ import com.alraad.core.common.fakes.FakeHistoryRepository
 import com.alraad.core.common.fakes.FakePlayerController
 import com.alraad.core.common.fakes.FakeSavedStreamsRepository
 import com.alraad.core.common.fakes.FakeSettingsRepository
+import com.alraad.core.common.fakes.FakeStreamResolver
+import com.alraad.core.common.fakes.FakeUserScriptRepository
 import com.alraad.feature.browser.actions.StreamActions
 import com.alraad.feature.browser.sniffer.StreamSniffer
 import com.alraad.feature.browser.sniffer.SubtitleSniffer
@@ -22,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -43,17 +47,22 @@ class BrowserViewModelStreamActionsTest {
     private lateinit var sniffer: StreamSniffer
     private lateinit var subtitleSniffer: SubtitleSniffer
     private lateinit var playerController: FakePlayerController
+    private lateinit var streamResolver: FakeStreamResolver
+    private lateinit var mainDispatcher: TestDispatcher
+    private lateinit var logger: FakeDiagnosticsLogger
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
-        val logger = FakeDiagnosticsLogger()
+        mainDispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(mainDispatcher)
+        logger = FakeDiagnosticsLogger()
         savedStreams = FakeSavedStreamsRepository()
         tabManager = TabManager()
         sniffer = StreamSniffer(logger)
         subtitleSniffer = SubtitleSniffer()
         playerController = FakePlayerController()
+        streamResolver = FakeStreamResolver()
         val streamActions =
             StreamActions(
                 org.robolectric.RuntimeEnvironment.getApplication(),
@@ -74,10 +83,15 @@ class BrowserViewModelStreamActionsTest {
                 sniffer = sniffer,
                 subtitleSniffer = subtitleSniffer,
                 streamActions = streamActions,
+                streamResolver = streamResolver,
                 settingsRepository = FakeSettingsRepository(),
+                userScriptRepository = FakeUserScriptRepository(),
+                userScriptReportStore = UserScriptReportStore(),
                 historyRepository = FakeHistoryRepository(),
                 bookmarksRepository = FakeBookmarksRepository(),
             )
+        // Tests assume no network unless they set the seam themselves.
+        viewModel.preflight = { null }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -182,6 +196,45 @@ class BrowserViewModelStreamActionsTest {
 
         viewModel.recordPageStarted(tab.id, redirectPage, startsNewNavigation = false)
         assertEquals(listOf(subtitleUrl), viewModel.detectedSubtitles.value.map { it.url })
+    }
+
+    @Test
+    fun `stream observed before page start is held and attached when the page arrives`() {
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        sniffer.onRequestObserved("https://cdn.example/movie.m3u8", pageUrl = page, tabId = tab.id)
+        assertTrue(viewModel.detectedStreams.value.isEmpty())
+
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        assertEquals(
+            listOf("https://cdn.example/movie.m3u8"),
+            viewModel.detectedStreams.value.map { it.stream.url },
+        )
+    }
+
+    @Test
+    fun `master variants attach to the row and its media playlists never list twice`() {
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        viewModel.fetchVariants = {
+            listOf(
+                com.alraad.feature.browser.sniffer.StreamVariant(
+                    url = "https://cdn.example/720p.m3u8",
+                    bandwidth = 2_500_000L,
+                    resolution = "1280x720",
+                ),
+            )
+        }
+        sniffer.onRequestObserved("https://cdn.example/master.m3u8", pageUrl = page, tabId = tab.id)
+        val master = viewModel.detectedStreams.value.single()
+        assertEquals(listOf("https://cdn.example/720p.m3u8"), master.variants.map { it.url })
+
+        sniffer.onRequestObserved("https://cdn.example/720p.m3u8", pageUrl = page, tabId = tab.id)
+        assertEquals(
+            listOf("https://cdn.example/master.m3u8"),
+            viewModel.detectedStreams.value.map { it.stream.url },
+        )
     }
 
     @Test
@@ -306,6 +359,203 @@ class BrowserViewModelStreamActionsTest {
         sniffer.onRequestObserved("https://cdn.example/v.m3u8?t=2#frag", pageUrl = page, tabId = tab.id)
 
         assertEquals(1, viewModel.detectedStreams.value.size)
+    }
+
+    @Test
+    fun `remote discovery starts at once when a page is requested`() {
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+
+        assertEquals(listOf(page to tab.id), streamResolver.discoverCalls)
+    }
+
+    @Test
+    fun `remote discovery does not restart on redirects`() {
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        viewModel.recordPageStarted(tab.id, "https://page.example/redirect", startsNewNavigation = false)
+
+        assertEquals(1, streamResolver.discoverCalls.size)
+    }
+
+    @Test
+    fun `remote discovery is skipped for non-http pages`() {
+        val tab = tabManager.openTab("about:blank")
+        viewModel.recordPageStarted(tab.id, "about:blank", startsNewNavigation = true)
+
+        assertTrue(streamResolver.discoverCalls.isEmpty())
+    }
+
+    @Test
+    fun `a second navigation cancels the running remote discovery`() {
+        streamResolver.discoverGate = kotlinx.coroutines.CompletableDeferred()
+        val first = "https://page.example/first"
+        val second = "https://page.example/second"
+        val tab = tabManager.openTab(first)
+        viewModel.recordPageStarted(tab.id, first, startsNewNavigation = true)
+        viewModel.recordPageStarted(tab.id, second, startsNewNavigation = true)
+        mainDispatcher.scheduler.runCurrent()
+
+        assertEquals(listOf(first to tab.id, second to tab.id), streamResolver.discoverCalls)
+        assertTrue(streamResolver.discoverCancelled)
+    }
+
+    @Test
+    fun `remote observations attach to the live tab as REMOTE`() {
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        sniffer.onRequestObserved(
+            "https://cdn.example/remote.m3u8",
+            pageUrl = page,
+            tabId = "remote:${tab.id}",
+        )
+
+        val item = viewModel.detectedStreams.value.single()
+        assertEquals(StreamSource.REMOTE, item.stream.source)
+        assertEquals("https://cdn.example/remote.m3u8", item.stream.url)
+        assertEquals("عن بعد", com.alraad.feature.browser.ui.sourceLabel(item.stream.source))
+    }
+
+    @Test
+    fun `refresh observations are ignored instead of held`() {
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        sniffer.onRequestObserved("https://cdn.example/refresh.m3u8", pageUrl = page, tabId = "refresh")
+
+        assertTrue(viewModel.detectedStreams.value.isEmpty())
+        val diagnosticText = kotlinx.coroutines.runBlocking { logger.exportAsText() }
+        // The sniffer still records that it saw the stream, but the view
+        // model must not hold it under a phantom tab.
+        assertFalse(diagnosticText.contains("Stream observation held"))
+    }
+
+    @Test
+    fun `a live capture cancels the running remote discovery`() {
+        streamResolver.discoverGate = kotlinx.coroutines.CompletableDeferred()
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        sniffer.onRequestObserved("https://cdn.example/live.m3u8", pageUrl = page, tabId = tab.id)
+        mainDispatcher.scheduler.runCurrent()
+
+        assertTrue(streamResolver.discoverCancelled)
+        assertEquals("https://cdn.example/live.m3u8", viewModel.detectedStreams.value.single().stream.url)
+    }
+
+    @Test
+    fun `reliability score puts a proven master with full headers first`() {
+        val tab = tabManager.openTab("https://page.example/watch")
+        val bareDash =
+            DetectedStreamItem(
+                StreamUrl("https://cdn.example/z.mpd", StreamFormat.DASH, StreamSource.NETWORK),
+                tab.url,
+                tab.id,
+            )
+        val provenHls =
+            DetectedStreamItem(
+                StreamUrl(
+                    "https://cdn.example/a.m3u8",
+                    StreamFormat.HLS,
+                    StreamSource.NETWORK,
+                    headers =
+                        mapOf(
+                            "Referer" to "https://page.example/",
+                            "Origin" to "https://page.example",
+                            "User-Agent" to "ua",
+                        ),
+                ),
+                tab.url,
+                tab.id,
+                variants =
+                    listOf(
+                        com.alraad.feature.browser.sniffer.StreamVariant(
+                            url = "https://cdn.example/a-720.m3u8",
+                            bandwidth = 1L,
+                            resolution = "1280x720",
+                        ),
+                    ),
+            )
+
+        val sorted = sortDetectedStreamItems(listOf(bareDash, provenHls))
+
+        assertEquals(listOf(StreamFormat.HLS, StreamFormat.DASH), sorted.map { it.stream.format })
+    }
+
+    @Test
+    fun `re-observation keeps the strongest source and merges headers`() {
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        sniffer.onRequestObserved(
+            "https://cdn.example/v.m3u8",
+            mapOf("Referer" to page),
+            null,
+            StreamSource.DOM,
+            page,
+            tab.id,
+        )
+        sniffer.onRequestObserved(
+            "https://cdn.example/v.m3u8",
+            mapOf("Authorization" to "Bearer x"),
+            null,
+            StreamSource.NETWORK,
+            page,
+            tab.id,
+        )
+
+        val item = viewModel.detectedStreams.value.single()
+        assertEquals(StreamSource.NETWORK, item.stream.source)
+        assertEquals(page, item.stream.headers["Referer"])
+        assertEquals("Bearer x", item.stream.headers["Authorization"])
+    }
+
+    @Test
+    fun `preflight skips a dead link and plays the first live one`() {
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        sniffer.onRequestObserved("https://cdn.example/a.m3u8", pageUrl = page, tabId = tab.id)
+        sniffer.onRequestObserved("https://cdn.example/b.m3u8", pageUrl = page, tabId = tab.id)
+        viewModel.preflight = { stream -> stream.url.endsWith("b.m3u8") }
+        val picked = viewModel.detectedStreams.value.first { it.stream.url.endsWith("a.m3u8") }
+
+        viewModel.playStream(picked)
+
+        val request = requireNotNull(playerController.lastPlaybackRequest)
+        assertEquals("https://cdn.example/b.m3u8", request.selectedStream.url)
+        assertEquals(1, request.selectedSourceIndex)
+    }
+
+    @Test
+    fun `preflight falls back to the picked link when nothing answers`() {
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        sniffer.onRequestObserved("https://cdn.example/a.m3u8", pageUrl = page, tabId = tab.id)
+        val picked = viewModel.detectedStreams.value.single()
+
+        viewModel.playStream(picked)
+
+        assertEquals("https://cdn.example/a.m3u8", requireNotNull(playerController.lastPlaybackRequest).selectedStream.url)
+    }
+
+    @Test
+    fun `preflight falls back to the picked link when every link is dead`() {
+        val page = "https://page.example/watch"
+        val tab = tabManager.openTab(page)
+        viewModel.recordPageStarted(tab.id, page, startsNewNavigation = true)
+        sniffer.onRequestObserved("https://cdn.example/a.m3u8", pageUrl = page, tabId = tab.id)
+        sniffer.onRequestObserved("https://cdn.example/b.m3u8", pageUrl = page, tabId = tab.id)
+        viewModel.preflight = { false }
+        val picked = viewModel.detectedStreams.value.first { it.stream.url.endsWith("a.m3u8") }
+
+        viewModel.playStream(picked)
+
+        assertEquals("https://cdn.example/a.m3u8", requireNotNull(playerController.lastPlaybackRequest).selectedStream.url)
     }
 
     @Test

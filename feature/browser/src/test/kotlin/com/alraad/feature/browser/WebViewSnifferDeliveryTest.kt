@@ -79,8 +79,8 @@ class WebViewSnifferDeliveryTest {
         val view = WebView(org.robolectric.RuntimeEnvironment.getApplication())
         val client =
             helper.webViewClient(
-                onRequestObserved = { url, headers, pageUrl ->
-                    sniffer.onRequestObserved(url, headers, null, StreamSource.NETWORK, pageUrl)
+                onRequestObserved = { url, headers, pageUrl, method ->
+                    sniffer.onRequestObserved(url, headers, null, StreamSource.NETWORK, pageUrl, method = method)
                 },
             )
         // Drive the UI-thread navigation callback explicitly: correlation must use the
@@ -97,7 +97,7 @@ class WebViewSnifferDeliveryTest {
         val observed = mutableListOf<String?>()
         val helper = WebViewIntegrationHelper(allowAll, logger, CoroutineScope(Dispatchers.Main))
         val view = WebView(org.robolectric.RuntimeEnvironment.getApplication())
-        val client = helper.webViewClient(onRequestObserved = { _, _, pageUrl -> observed += pageUrl })
+        val client = helper.webViewClient(onRequestObserved = { _, _, pageUrl, _ -> observed += pageUrl })
         client.onPageStarted(view, "https://first.example/", null)
         client.shouldInterceptRequest(view, request("https://second.example/nav", mainFrame = true))
         client.shouldInterceptRequest(view, request("https://cdn-b.example/movie.m3u8"))

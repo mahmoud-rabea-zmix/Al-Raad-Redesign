@@ -1,8 +1,7 @@
 package com.alraad.app
 
 import android.app.Application
-import com.alraad.core.adblocker.impl.BlocklistUpdateWorker
-import com.alraad.core.adblocker.impl.OfflineAdBlocker
+import com.alraad.core.adblocker.impl.BraveAdBlocker
 import com.alraad.core.common.contracts.DiagnosticsLogger
 import com.alraad.core.common.diagnostics.CrashReporter
 import dagger.hilt.android.HiltAndroidApp
@@ -19,14 +18,13 @@ class AlRaadApp : Application() {
     lateinit var diagnosticsLogger: DiagnosticsLogger
 
     @Inject
-    lateinit var adBlocker: OfflineAdBlocker
+    lateinit var adBlocker: BraveAdBlocker
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
         CrashReporter(diagnosticsLogger).install()
-        BlocklistUpdateWorker.schedule(this)
         appScope.launch { runCatching { adBlocker.warmUp() } }
     }
 }
