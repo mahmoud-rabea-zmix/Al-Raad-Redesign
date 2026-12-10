@@ -111,70 +111,48 @@ object UserScriptRunner {
      * script must never break the page or the other scripts, so errors are
      * swallowed — but first reported, so the user sees the script failed.
      *
-     * The runner is deliberately tolerant, so a script the user pasted
+     * The runner stays deliberately tolerant, so a script the user pasted
      * from anywhere works without being rewritten: the code runs in an
-     * async function (top-level await works), and the Tampermonkey
-     * helpers scripts usually expect are provided — GM_addStyle for
-     * CSS-based ad hiding, GM_xmlhttpRequest, GM_setValue and friends,
-     * unsafeWindow. With a non-empty [token] (http(s) pages) the script
-     * also gets a local `AlRaad` helper: `AlRaad.report(label, value)`
-     * sends one result line back to the app (a blocked ad URL, an
-     * extracted link), and the run itself is reported automatically.
-     * Without a token the helper is a no-op and the script still runs.
+     * async function (top-level await works), and the Tampermonkey helpers
+     * scripts usually expect are provided (GM_addStyle, GM_xmlhttpRequest,
+     * GM_setValue and friends, unsafeWindow).
+     *
+     * Every script gets its own [UserScriptApiScript] handle as a local
+     * `AlRaad`, and `window.AlRaad` answers with the handle of the script
+     * whose code is running at that moment, so one script's results can
+     * never be filed under another script. [token] identifies this script to
+     * the app; an empty token (non-http pages) leaves the handle working but
+     * reporting nowhere.
      */
     fun wrap(
         script: UserScript,
         token: String,
         pageUrl: String,
     ): String {
-        val id = jsString(script.id)
-        val helper =
-            if (token.isEmpty()) {
-                "var AlRaad={report:function(){},error:function(){}};window.AlRaad=AlRaad;Object.freeze(AlRaad);"
-            } else {
-                val t = jsString(token)
-                val page = jsString(pageUrl)
-                "var AlRaad={" +
-                    "report:function(l,v){try{AlRaadScript.report('$t','$id',String(l),String(v));}catch(e){}}," +
-                    "error:function(m){try{AlRaadScript.error('$t','$id',String(m));}catch(e){}}" +
-                    "};window.AlRaad=AlRaad;Object.freeze(AlRaad);" +
-                    "try{AlRaadScript.ran('$t','$id','$page');}catch(e){}"
-            }
-        // Tampermonkey-style helpers, so scripts written for script
-        // managers work here unchanged. GM_addStyle is the one adblock
-        // scripts rely on most: it injects CSS that hides the ads.
-        val shims =
-            "var GM_addStyle=function(css){try{var s=document.createElement('style');" +
-                "s.textContent=css;(document.head||document.documentElement).appendChild(s);}catch(e){}};" +
-                "var GM_log=function(){try{console.log.apply(console,arguments);}catch(e){}};" +
-                "var GM_openInTab=function(url){try{window.open(url,'_blank');}catch(e){}};" +
-                "var GM_setValue=function(k,v){try{localStorage.setItem('__alraad_gm_'+String(k),String(v));}catch(e){}};" +
-                "var GM_getValue=function(k,d){try{var v=localStorage.getItem('__alraad_gm_'+String(k));" +
-                "return v===null?(d===undefined?null:d):v;}catch(e){return d===undefined?null:d;}};" +
-                "var GM_deleteValue=function(k){try{localStorage.removeItem('__alraad_gm_'+String(k));}catch(e){}};" +
-                "var GM_listValues=function(){try{var out=[];for(var i=0;i<localStorage.length;i++){" +
-                "var k=localStorage.key(i);if(k&&k.indexOf('__alraad_gm_')===0){out.push(k.slice(12));}}" +
-                "return out;}catch(e){return[];}};" +
-                "var GM_xmlhttpRequest=function(d){try{fetch(d.url,{method:d.method||'GET'," +
-                "headers:d.headers||{},body:d.data}).then(function(r){return r.text().then(function(t){" +
-                "(d.onload||function(){}).call(d,{status:r.status,responseText:t,responseHeaders:''});});})" +
-                ".catch(function(e){(d.onerror||function(){}).call(d,{status:0,error:String(e)});});}" +
-                "catch(e){(d.onerror||function(){}).call(d,{status:0,error:String(e)});}};" +
-                "var unsafeWindow=window;" +
-                "var GM={addStyle:GM_addStyle,xmlHttpRequest:GM_xmlhttpRequest,log:GM_log," +
-                "openInTab:GM_openInTab,setValue:GM_setValue,getValue:GM_getValue,deleteValue:GM_deleteValue," +
-                "listValues:GM_listValues,info:{script:{name:'userscript',version:'1.0'},scriptHandler:'AlRaad'}};" +
-                "var GM_info=GM.info;" +
-                "window.GM_addStyle=GM_addStyle;window.GM_xmlhttpRequest=GM_xmlhttpRequest;" +
-                "window.GM=GM;window.unsafeWindow=unsafeWindow;window.GM_info=GM_info;"
-        return "(function(){$helper$shims" +
+        val tok = jsString(token)
+        val name = jsString(script.name)
+        val page = jsString(pageUrl)
+        val id = jsString(if (token.isBlank()) "anon-${script.id}" else token)
+        return "(function(){" + UserScriptApiScript.CORE +
+            "var __tok='$tok',__name='$name',__page='$page',__id='$id';" +
+            "var __core=window.__alraadCore;" +
+            "var __api=__core.handle(__tok,__name,__page);" +
+            "__core.register(__id,__api);" +
+            "var AlRaad=__api;" +
+            "Object.freeze(__api);" +
+            UserScriptApiScript.SHIMS +
             "async function __alraadUserScript(){try{\n${normalize(script.code)}\n}" +
             "catch(err){try{AlRaad.error(err&&err.message||err);}catch(e){}}}" +
-            "function __alraadRun(){__alraadUserScript()" +
-            ".catch(function(err){try{AlRaad.error(err&&err.message||err);}catch(e){}});}" +
+            "function __alraadRun(){__core.run(__id,function(){__alraadUserScript()" +
+            ".catch(function(err){try{AlRaad.error(err&&err.message||err);}catch(e){}});});}" +
             "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',__alraadRun);}" +
             "else{__alraadRun();}})();"
     }
 
-    private fun jsString(value: String): String = value.replace("\\", "\\\\").replace("'", "\\'")
+    private fun jsString(value: String): String =
+        value
+            .replace("\\", "\\\\")
+            .replace("'", "\\'")
+            .replace("\n", "\\n")
+            .replace("\r", "")
 }

@@ -3,6 +3,8 @@ package com.alraad.feature.browser
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.view.View
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
 import com.alraad.core.common.contracts.DiagCategory
@@ -94,5 +96,32 @@ class PopupBlockingWebChromeClientTest {
         val child = openUserGesturePopup(client, webView)
         child.webViewClient.onPageStarted(child, "https://www.elahmad.ru/tv", null)
         assertEquals("https://www.elahmad.ru/tv", webView.url)
+    }
+
+    @Test fun `forwards the page fullscreen request to the host`() {
+        val shown = mutableListOf<View>()
+        val client =
+            PopupBlockingWebChromeClient(
+                noopLogger,
+                onShowCustomView = { view, _ -> shown += view },
+            )
+        val player = View(ApplicationProvider.getApplicationContext())
+        val callback =
+            object : WebChromeClient.CustomViewCallback {
+                override fun onCustomViewHidden() = Unit
+            }
+
+        client.onShowCustomView(player, callback)
+
+        assertEquals(listOf(player), shown)
+    }
+
+    @Test fun `forwards the page leaving fullscreen to the host`() {
+        var hidden = 0
+        val client = PopupBlockingWebChromeClient(noopLogger, onHideCustomView = { hidden += 1 })
+
+        client.onHideCustomView()
+
+        assertEquals(1, hidden)
     }
 }

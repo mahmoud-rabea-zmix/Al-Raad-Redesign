@@ -2,30 +2,39 @@ package com.alraad.feature.browser.sniffer
 
 import android.webkit.JavascriptInterface
 import com.alraad.core.common.contracts.UserScriptReportStore
+import com.alraad.core.common.contracts.UserScriptStorage
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONArray
 
 /**
- * JS-to-native bridge for user scripts: the injected wrapper reports that
- * the script ran, the results the script chose to send with
- * `AlRaad.report(label, value)`, and any error it threw — all into the
- * shared [UserScriptReportStore], which the settings UI reads.
+ * JS-to-native bridge for user scripts.
  *
- * One token per top-level page load, like [SnifferJsBridge]: a report with
- * a stale token is ignored, so one page cannot fake another page's script
- * results. Reports only ever add display lines to a script's own run;
- * the bridge exposes no app action and no data.
+ * Two levels of identity keep scripts apart:
+ * - one page token per top-level page load, exactly like [SnifferJsBridge], so a
+ *   stale page cannot write into the current page's results;
+ * - one ticket per injected script, minted here and mapped to that script's id.
+ *   The page only ever holds the ticket, so a script (or the page itself)
+ *   cannot name another script and file its lines there.
+ *
+ * The bridge reports run lines, errors and storage into the shared
+ * [UserScriptReportStore] and the app's own per-script [UserScriptStorage]. It
+ * exposes no app action and no data beyond the calling script's own storage.
  */
 class UserScriptJsBridge(
     private val store: UserScriptReportStore,
+    private val storage: UserScriptStorage,
 ) {
     private val pageToken = AtomicReference<String?>(null)
+    private val scriptIdsByTicket = ConcurrentHashMap<String, String>()
 
-    /** Binds this page load; returns the token the injected wrapper must pass back, or "" off http(s). */
+    /** Binds this page load; returns the token the injected wrappers must pass back, or "" off http(s). */
     fun bindPage(
         pageUrl: String,
         tabId: String,
     ): String {
+        scriptIdsByTicket.clear()
         if (!isHttpUrl(pageUrl) || tabId.isBlank()) {
             clearPage()
             return ""
@@ -35,37 +44,97 @@ class UserScriptJsBridge(
         return token
     }
 
-    fun clearPage() = pageToken.set(null)
-
-    @JavascriptInterface
-    fun ran(
-        token: String,
+    /**
+     * Mints this script's ticket for the current page and starts its run, so a
+     * script that never reports still shows as "ran on this page".
+     */
+    fun bindScript(
         scriptId: String,
         pageUrl: String,
-    ) {
-        if (token != pageToken.get()) return
-        store.recordRun(scriptId, pageUrl)
+    ): String {
+        if (pageToken.get() == null) return ""
+        val ticket = UUID.randomUUID().toString()
+        scriptIdsByTicket[ticket] = scriptId
+        store.startRun(scriptId, pageUrl)
+        return ticket
+    }
+
+    fun clearPage() {
+        pageToken.set(null)
+        scriptIdsByTicket.clear()
     }
 
     @JavascriptInterface
     fun report(
-        token: String,
-        scriptId: String,
+        ticket: String,
         label: String,
         value: String,
     ) {
-        if (token != pageToken.get()) return
-        store.recordReport(scriptId, label, value)
+        val scriptId = scriptIdFor(ticket) ?: return
+        store.report(scriptId, label, value)
+    }
+
+    @JavascriptInterface
+    fun log(
+        ticket: String,
+        line: String,
+    ) {
+        val scriptId = scriptIdFor(ticket) ?: return
+        store.report(scriptId, "log", line)
     }
 
     @JavascriptInterface
     fun error(
-        token: String,
-        scriptId: String,
+        ticket: String,
         message: String,
     ) {
-        if (token != pageToken.get()) return
-        store.recordError(scriptId, message)
+        val scriptId = scriptIdFor(ticket) ?: return
+        store.error(scriptId, message)
+    }
+
+    @JavascriptInterface
+    fun storageGet(
+        ticket: String,
+        key: String,
+    ): String? {
+        val scriptId = scriptIdFor(ticket) ?: return null
+        return storage.get(scriptId, key)
+    }
+
+    @JavascriptInterface
+    fun storageSet(
+        ticket: String,
+        key: String,
+        value: String,
+    ) {
+        val scriptId = scriptIdFor(ticket) ?: return
+        storage.set(scriptId, key, value)
+    }
+
+    @JavascriptInterface
+    fun storageRemove(
+        ticket: String,
+        key: String,
+    ) {
+        val scriptId = scriptIdFor(ticket) ?: return
+        storage.remove(scriptId, key)
+    }
+
+    @JavascriptInterface
+    fun storageKeys(ticket: String): String {
+        val scriptId = scriptIdFor(ticket) ?: return "[]"
+        return JSONArray(storage.keys(scriptId)).toString()
+    }
+
+    /**
+     * The script this ticket belongs to. An empty ticket is the app's
+     * "unattributed" handle: results from code that could not be traced back to
+     * one script, shown on their own line and never under a script.
+     */
+    private fun scriptIdFor(ticket: String): String? {
+        if (pageToken.get() == null) return null
+        if (ticket.isEmpty()) return UserScriptReportStore.UNATTRIBUTED_ID
+        return scriptIdsByTicket[ticket]
     }
 
     private fun isHttpUrl(value: String): Boolean = value.startsWith("http://") || value.startsWith("https://")

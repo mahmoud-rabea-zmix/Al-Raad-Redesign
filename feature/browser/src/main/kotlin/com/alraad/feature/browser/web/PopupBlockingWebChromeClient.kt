@@ -2,6 +2,7 @@ package com.alraad.feature.browser.web
 
 import android.graphics.Bitmap
 import android.os.Message
+import android.view.View
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -16,19 +17,55 @@ import com.alraad.core.common.contracts.DiagnosticsLogger
  * an ad target dies there, silently, and the current page continues
  * untouched; a real page takes over the current tab, which is how a normal
  * browser behaves. Also forwards real page progress so the loading bar is
- * driven by the WebView, not by a fixed value.
+ * driven by the WebView, not by a fixed value, and forwards the page's own
+ * fullscreen request so the player's fullscreen button works.
  */
 class PopupBlockingWebChromeClient(
     private val logger: DiagnosticsLogger,
     private val onProgressChanged: (Int) -> Unit = {},
     private val isAdBlocked: (url: String, sourceUrl: String) -> Boolean = { _, _ -> false },
+    private val onShowCustomView: (View, WebChromeClient.CustomViewCallback) -> Unit = { _, _ -> },
+    private val onHideCustomView: () -> Unit = {},
 ) : WebChromeClient() {
+    /** Last URL seen for this client, so a fullscreen request can be logged with its page. */
+    @Volatile
+    private var lastUrl: String? = null
+
     override fun onProgressChanged(
         view: WebView,
         newProgress: Int,
     ) {
         super.onProgressChanged(view, newProgress)
+        lastUrl = view.url ?: lastUrl
         onProgressChanged(newProgress)
+    }
+
+    /**
+     * The page asked to show a view fullscreen (a player's own fullscreen
+     * button). WebView refuses the request outright when this is not
+     * overridden, which is why every site's fullscreen button did nothing.
+     */
+    override fun onShowCustomView(
+        view: View,
+        callback: CustomViewCallback,
+    ) {
+        logger.log(
+            DiagCategory.WEBVIEW,
+            DiagLevel.INFO,
+            "Fullscreen requested",
+            mapOf("url" to (lastUrl ?: "")),
+        )
+        onShowCustomView(view, callback)
+    }
+
+    override fun onHideCustomView() {
+        logger.log(
+            DiagCategory.WEBVIEW,
+            DiagLevel.INFO,
+            "Fullscreen left by the page",
+            mapOf("url" to (lastUrl ?: "")),
+        )
+        onHideCustomView()
     }
 
     override fun onCreateWindow(

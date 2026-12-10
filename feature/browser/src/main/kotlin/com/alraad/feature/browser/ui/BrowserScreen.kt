@@ -29,11 +29,14 @@ import com.alraad.core.common.contracts.AppSettings
 import com.alraad.core.common.contracts.DiagnosticsLogger
 import com.alraad.core.common.contracts.UserScript
 import com.alraad.core.common.contracts.UserScriptReportStore
+import com.alraad.core.common.contracts.UserScriptStorage
+import com.alraad.core.common.fakes.FakeUserScriptStorage
 import com.alraad.core.designsystem.theme.AlRaadColors
 import com.alraad.feature.browser.sniffer.StreamSniffer
 import com.alraad.feature.browser.sniffer.SubtitleSniffer
 import com.alraad.feature.browser.tabs.BrowserTab
 import com.alraad.feature.browser.tabs.TabManager
+import com.alraad.feature.browser.web.WebViewFullscreenHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +56,7 @@ fun BrowserScreen(
     onExit: () -> Unit = {},
     userScripts: StateFlow<List<UserScript>> = MutableStateFlow(emptyList()),
     userScriptReportStore: UserScriptReportStore = UserScriptReportStore(),
+    userScriptStorage: UserScriptStorage = FakeUserScriptStorage(),
 ) {
     val state =
         rememberBrowserScreenState(
@@ -65,6 +69,7 @@ fun BrowserScreen(
             handlers = handlers,
             userScripts = userScripts,
             userScriptReportStore = userScriptReportStore,
+            userScriptStorage = userScriptStorage,
         )
 
     BrowserTabLifecycle(
@@ -82,9 +87,21 @@ fun BrowserScreen(
         tabManager = tabManager,
         webViewPool = state.webViewPool,
         pageTabAssociator = state.pageTabAssociator,
+        fullscreenHost = state.fullscreenHost,
         onLoadingChange = { state.isLoading.value = it },
         onExit = onExit,
     )
+
+    // Fullscreen lives on the Activity window: it must not outlive this screen
+    // (a section switch would otherwise leave the app landscape and bar-less).
+    DisposableEffect(state.fullscreenHost) {
+        onDispose { state.fullscreenHost?.dispose() }
+    }
+    // A tab switch shows a different page, so the previous page's fullscreen
+    // view is not the screen any more.
+    LaunchedEffect(state.activeTabId) {
+        state.fullscreenHost?.let { host -> if (host.isShowingNow) host.hide() }
+    }
 
     // The stream picker opens automatically once a capture burst settles, not on
     // the first link: opening on the first stream froze the user on an often
@@ -155,6 +172,7 @@ private data class BrowserScreenState(
     val environment: BrowserWebViewEnvironment,
     val detectedStreams: List<DetectedStreamItem>,
     val snifferSheetOpen: MutableState<Boolean>,
+    val fullscreenHost: WebViewFullscreenHost?,
 )
 
 @Composable
@@ -168,6 +186,7 @@ private fun rememberBrowserScreenState(
     handlers: BrowserHandlers,
     userScripts: StateFlow<List<UserScript>>,
     userScriptReportStore: UserScriptReportStore,
+    userScriptStorage: UserScriptStorage,
 ): BrowserScreenState {
     val tabState by tabManager.state.collectAsState()
     val activeTab = tabState.tabs.firstOrNull { it.id == tabState.activeTabId }
@@ -192,9 +211,12 @@ private fun rememberBrowserScreenState(
             webViewPool,
             userScripts,
             userScriptReportStore,
+            userScriptStorage,
         )
     val detectedStreams = handlers.detectedStreams.streams
     val snifferSheetOpen = remember { mutableStateOf(false) }
+    val activity = LocalContext.current.findActivity()
+    val fullscreenHost = remember(activity) { activity?.let { WebViewFullscreenHost(it) } }
     return BrowserScreenState(
         activeTab = activeTab,
         activeTabId = tabState.activeTabId,
@@ -210,6 +232,7 @@ private fun rememberBrowserScreenState(
         environment = browserWebViewEnvironment,
         detectedStreams = detectedStreams,
         snifferSheetOpen = snifferSheetOpen,
+        fullscreenHost = fullscreenHost,
     )
 }
 
@@ -258,6 +281,7 @@ private fun BrowserScreenContent(
                     pageTabAssociator = state.pageTabAssociator,
                     onLoadingChange = { state.isLoading.value = it },
                     onProgressChange = { state.progress.value = it },
+                    fullscreenHost = state.fullscreenHost,
                 )
             },
         )
@@ -384,6 +408,7 @@ private fun createBrowserWebViewEnvironment(
     webViewPool: BrowserWebViewPool,
     userScripts: StateFlow<List<UserScript>>,
     userScriptReportStore: UserScriptReportStore,
+    userScriptStorage: UserScriptStorage,
 ): BrowserWebViewEnvironment =
     BrowserWebViewEnvironment(
         tabManager = tabManager,
@@ -395,6 +420,7 @@ private fun createBrowserWebViewEnvironment(
         webViewPool = webViewPool,
         userScripts = userScripts,
         userScriptReportStore = userScriptReportStore,
+        userScriptStorage = userScriptStorage,
     )
 
 @Composable
@@ -406,6 +432,7 @@ private fun BrowserWebViewHost(
     pageTabAssociator: PageTabAssociator,
     onLoadingChange: (Boolean) -> Unit,
     onProgressChange: (Float) -> Unit,
+    fullscreenHost: WebViewFullscreenHost?,
 ) {
     key(activeTab?.id) {
         BrowserWebView(
@@ -416,6 +443,7 @@ private fun BrowserWebViewHost(
             pageTabAssociator = pageTabAssociator,
             onLoadingChange = onLoadingChange,
             onProgressChange = onProgressChange,
+            fullscreenHost = fullscreenHost,
         )
     }
 }
@@ -426,10 +454,17 @@ private fun BrowserBackNavigation(
     tabManager: TabManager,
     webViewPool: BrowserWebViewPool,
     pageTabAssociator: PageTabAssociator,
+    fullscreenHost: WebViewFullscreenHost?,
     onLoadingChange: (Boolean) -> Unit,
     onExit: () -> Unit,
 ) {
     BackHandler {
+        // Fullscreen is the innermost thing on screen: back leaves it first and
+        // never walks the page history behind it.
+        if (fullscreenHost?.isShowingNow == true) {
+            fullscreenHost.hide()
+            return@BackHandler
+        }
         val tab = activeTab ?: return@BackHandler
         val webView = webViewPool.get(tab.id)
         val result =

@@ -2,7 +2,6 @@ package com.alraad.feature.browser.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -21,6 +20,7 @@ import com.alraad.feature.browser.sniffer.UserScriptJsBridge
 import com.alraad.feature.browser.tabs.BrowserTab
 import com.alraad.feature.browser.web.PopupBlockingWebChromeClient
 import com.alraad.feature.browser.web.SafeWebViewConfig
+import com.alraad.feature.browser.web.WebViewFullscreenHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -87,14 +87,14 @@ fun BrowserWebView(
     onLoadingChange: (Boolean) -> Unit,
     onProgressChange: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
+    fullscreenHost: WebViewFullscreenHost? = null,
 ) {
     val tabs = environment.tabManager
     val jsBridge =
         remember(environment.sniffer, environment.subtitleSniffer) { SnifferJsBridge(environment.sniffer, environment.subtitleSniffer) }
     val scriptBridge =
-        remember(environment.userScriptReportStore) { UserScriptJsBridge(environment.userScriptReportStore) }
+        remember(environment.userScriptReportStore) { UserScriptJsBridge(environment.userScriptReportStore, environment.userScriptStorage) }
     val javaScriptEnabled = rememberUpdatedState(environment.settings.javaScriptEnabled)
-    val userScripts by environment.userScripts.collectAsState()
     val latestHandlers = rememberUpdatedState(handlers)
     val autoPlayScope = rememberCoroutineScope()
     // Pages already given the one-off play attempt (tab + URL).
@@ -119,6 +119,13 @@ fun BrowserWebView(
                         environment.diagnosticsLogger,
                         { progress -> onProgressChange(progress / 100f) },
                         environment.webViewIntegration::isBlockedNow,
+                        // The page's own fullscreen button: the player keeps
+                        // running inside the page, only a layer is added.
+                        onShowCustomView = { view, callback ->
+                            val host = fullscreenHost
+                            if (host == null) runCatching { callback.onCustomViewHidden() } else host.show(view, callback)
+                        },
+                        onHideCustomView = { fullscreenHost?.onPageExit() },
                     )
                 webView.webViewClient =
                     environment.webViewIntegration.webViewClient(
@@ -149,19 +156,25 @@ fun BrowserWebView(
                                     // page itself — never in our app UI and
                                     // never in hidden resolver views. Each
                                     // matching script runs once the DOM exists,
-                                    // and reports back what it did. A script
+                                    // with its own ticket, so its results are
+                                    // its own and no other script's. A script
                                     // the page cannot run (module syntax) is
                                     // not injected; the reason is recorded so
                                     // it shows in the script's results.
-                                    val scriptToken = scriptBridge.bindPage(url, id)
-                                    UserScriptRunner.matching(userScripts, url).forEach { script ->
+                                    scriptBridge.bindPage(url, id)
+                                    // The list is read at this moment, not when
+                                    // the client was attached: a script deleted
+                                    // a second ago must not run, and a new one
+                                    // must not wait for a section switch.
+                                    UserScriptRunner.matching(environment.userScripts.value, url).forEach { script ->
                                         val problem = UserScriptRunner.validate(script.code)
                                         if (problem != null) {
-                                            environment.userScriptReportStore.recordRun(script.id, url)
-                                            environment.userScriptReportStore.recordError(script.id, problem)
+                                            environment.userScriptReportStore.startRun(script.id, url)
+                                            environment.userScriptReportStore.error(script.id, problem)
                                         } else {
+                                            val ticket = scriptBridge.bindScript(script.id, url)
                                             runCatching {
-                                                startedWebView.evaluateJavascript(UserScriptRunner.wrap(script, scriptToken, url), null)
+                                                startedWebView.evaluateJavascript(UserScriptRunner.wrap(script, ticket, url), null)
                                             }
                                         }
                                     }

@@ -71,7 +71,7 @@ fun UserScriptsScreen(
         UserScriptEditorScreen(
             script = editing!!,
             isNew = isNewScript,
-            run = runs[editing!!.id],
+            runs = runs[editing!!.id].orEmpty(),
             onSave = { saved ->
                 viewModel.save(saved)
                 editing = null
@@ -189,7 +189,7 @@ private fun UserScriptRow(
 private fun UserScriptEditorScreen(
     script: UserScript,
     isNew: Boolean,
-    run: UserScriptRun?,
+    runs: List<UserScriptRun>,
     onSave: (UserScript) -> Unit,
     onDelete: () -> Unit,
     onClearResults: () -> Unit,
@@ -240,11 +240,12 @@ private fun UserScriptEditorScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         )
         Text(
-            "السكربت يقدر يبلّغ عن اللي عمله بسطر: AlRaad.report(\"الرابط\", link) — والنتيجة بتظهر هنا.",
+            "السكربت يقدر يبلّغ عن اللي عمله بسطر: AlRaad.report(\"الرابط\", link). وفيه كمان " +
+                "AlRaad.storage و AlRaad.video() و AlRaad.overlay(). كل سكربت ليه نتايجه لوحده.",
             style = MaterialTheme.typography.bodySmall,
         )
         UserScriptResultsSection(
-            run = run,
+            runs = runs,
             onCopy = { value ->
                 clipboard.setText(AnnotatedString(value))
                 toast(context, "تم النسخ")
@@ -286,7 +287,7 @@ private fun UserScriptEditorScreen(
 
 @Composable
 private fun UserScriptResultsSection(
-    run: UserScriptRun?,
+    runs: List<UserScriptRun>,
     onCopy: (String) -> Unit,
     onClear: () -> Unit,
 ) {
@@ -296,36 +297,70 @@ private fun UserScriptResultsSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("النتائج", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (run != null) {
-                Text("عدد النتائج: ${run.reports.size}", style = MaterialTheme.typography.bodySmall)
+            if (runs.isNotEmpty()) {
+                Text("${runs.size} تشغيل", style = MaterialTheme.typography.bodySmall)
             }
         }
-        if (run == null) {
+        if (runs.isEmpty()) {
             Text("لسه ما اشتغلش على أي صفحة.", style = MaterialTheme.typography.bodySmall)
             return
         }
-        val time =
-            remember(run.atMillis) {
-                java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-                    .format(java.util.Date(run.atMillis))
-            }
-        Text("آخر تشغيل: $time", style = MaterialTheme.typography.bodySmall)
-        if (run.pageUrl.isNotBlank()) {
-            Text(run.pageUrl, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        runs.forEachIndexed { index, run ->
+            UserScriptRunCard(run = run, latest = index == 0, onCopy = onCopy)
         }
-        if (run.error != null) {
-            Text("وقع بخطأ: ${run.error}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        TextButton(onClick = onClear) {
+            Text("مسح النتائج")
         }
-        if (run.reports.isEmpty()) {
-            Text("اشتغل بس ما بلّغش عن حاجة.", style = MaterialTheme.typography.bodySmall)
-        }
-        run.reports.forEach { report ->
-            Card(
+    }
+}
+
+/** One run of this script: which page, when, whether it threw, and what it reported. */
+@Composable
+private fun UserScriptRunCard(
+    run: UserScriptRun,
+    latest: Boolean,
+    onCopy: (String) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val time =
+                remember(run.startedAtMillis) {
+                    java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                        .format(java.util.Date(run.startedAtMillis))
+                }
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text(
+                    if (latest) "آخر تشغيل: $time" else "تشغيل سابق: $time",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("${run.reports.size} سطر", style = MaterialTheme.typography.bodySmall)
+            }
+            if (run.pageUrl.isNotBlank()) {
+                Text(run.pageUrl, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (run.error != null) {
+                Text(
+                    "وقع بخطأ: ${run.error}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (run.reports.isEmpty() && run.error == null) {
+                Text("اشتغل بس ما بلّغش عن حاجة.", style = MaterialTheme.typography.bodySmall)
+            }
+            run.reports.forEach { report ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -338,11 +373,6 @@ private fun UserScriptResultsSection(
                         Icon(Icons.Default.ContentCopy, contentDescription = "نسخ")
                     }
                 }
-            }
-        }
-        if (run.reports.isNotEmpty()) {
-            TextButton(onClick = onClear) {
-                Text("مسح النتائج")
             }
         }
     }

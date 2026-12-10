@@ -8,12 +8,14 @@ import com.alraad.core.common.contracts.SavedStreamsRepository
 import com.alraad.core.common.contracts.SettingsRepository
 import com.alraad.core.common.contracts.UserScriptReportStore
 import com.alraad.core.common.contracts.UserScriptRepository
+import com.alraad.core.common.contracts.UserScriptStorage
 import com.alraad.data.db.AlRaadDatabase
 import com.alraad.data.repo.DataStoreSettingsRepository
 import com.alraad.data.repo.DataStoreUserScriptRepository
 import com.alraad.data.repo.RoomBookmarksRepository
 import com.alraad.data.repo.RoomHistoryRepository
 import com.alraad.data.repo.RoomSavedStreamsRepository
+import com.alraad.data.repo.SharedPreferencesUserScriptStorage
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -61,4 +63,6 @@ abstract class RepositoryModule {
     @Binds abstract fun bindSettingsRepository(impl: DataStoreSettingsRepository): SettingsRepository
 
     @Binds abstract fun bindUserScriptRepository(impl: DataStoreUserScriptRepository): UserScriptRepository
+
+    @Binds abstract fun bindUserScriptStorage(impl: SharedPreferencesUserScriptStorage): UserScriptStorage
 }

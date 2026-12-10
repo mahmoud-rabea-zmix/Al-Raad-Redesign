@@ -5,6 +5,8 @@ import com.alraad.core.common.contracts.AppSettings
 import com.alraad.core.common.contracts.DiagnosticsLogger
 import com.alraad.core.common.contracts.UserScript
 import com.alraad.core.common.contracts.UserScriptReportStore
+import com.alraad.core.common.contracts.UserScriptStorage
+import com.alraad.core.common.fakes.FakeUserScriptStorage
 import com.alraad.feature.browser.sniffer.SubtitleSniffer
 import com.alraad.feature.browser.tabs.TabManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,4 +25,6 @@ data class BrowserWebViewEnvironment(
     val userScripts: StateFlow<List<UserScript>> = MutableStateFlow(emptyList()),
     /** Shared in-memory results of running scripts; defaults to a fresh store (tests, previews). */
     val userScriptReportStore: UserScriptReportStore = UserScriptReportStore(),
+    /** Private per-script storage the injected API reads and writes; in-memory in tests and previews. */
+    val userScriptStorage: UserScriptStorage = FakeUserScriptStorage(),
 )

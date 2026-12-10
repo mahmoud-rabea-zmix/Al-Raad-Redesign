@@ -23,6 +23,7 @@ import com.alraad.core.common.contracts.SubtitleTrack
 import com.alraad.core.common.contracts.UserScript
 import com.alraad.core.common.contracts.UserScriptReportStore
 import com.alraad.core.common.contracts.UserScriptRepository
+import com.alraad.core.common.contracts.UserScriptStorage
 import com.alraad.feature.browser.actions.StreamActions
 import com.alraad.feature.browser.sniffer.M3u8VariantFetcher
 import com.alraad.feature.browser.sniffer.StreamObservationListener
@@ -64,6 +65,7 @@ class BrowserViewModel
         settingsRepository: SettingsRepository,
         userScriptRepository: UserScriptRepository,
         val userScriptReportStore: UserScriptReportStore,
+        val userScriptStorage: UserScriptStorage,
         private val historyRepository: HistoryRepository,
         private val bookmarksRepository: BookmarksRepository,
     ) : ViewModel() {

@@ -49,12 +49,13 @@ class UserScriptTest {
         assertTrue(wrapped.contains("document.readyState==='loading'"))
         assertTrue(wrapped.contains("DOMContentLoaded"))
         assertTrue(wrapped.contains("try{"))
-        assertTrue(wrapped.contains("AlRaadScript.ran('tok-1','${script.id}','https://example.com/')"))
-        assertTrue(wrapped.contains("AlRaadScript.report"))
+        assertTrue(wrapped.contains("var __tok='tok-1'"))
+        assertTrue(wrapped.contains("__core.handle(__tok,__name,__page)"))
         assertTrue(wrapped.contains("async function __alraadUserScript"))
         assertTrue(wrapped.contains("GM_addStyle"))
         assertTrue(wrapped.contains("unsafeWindow"))
-        assertTrue(wrapped.contains("Object.freeze(AlRaad)"))
+        assertTrue(wrapped.contains("Object.freeze(__api)"))
+        assertTrue(wrapped.contains("window.__alraadCore"))
     }
 
     @Test
@@ -79,11 +80,25 @@ class UserScriptTest {
     }
 
     @Test
-    fun `wrap without a token still runs the code but reports nothing`() {
+    fun `wrap without a token still runs the code but reports nowhere`() {
         val script = UserScript.new(name = "dark", code = "dark();")
         val wrapped = UserScriptRunner.wrap(script, "", "file:///x.html")
         assertTrue(wrapped.contains("dark();"))
-        assertFalse(wrapped.contains("AlRaadScript"))
+        assertTrue(wrapped.contains("var __tok=''"))
+        assertTrue(wrapped.contains("anon-${script.id}"))
+    }
+
+    @Test
+    fun `every script gets its own handle so one cannot report as another`() {
+        val a = UserScript.new(name = "a", code = "a();")
+        val b = UserScript.new(name = "b", code = "b();")
+        val first = UserScriptRunner.wrap(a, "tok-a", "https://example.com/")
+        val second = UserScriptRunner.wrap(b, "tok-b", "https://example.com/")
+        assertTrue(first.contains("var __tok='tok-a'"))
+        assertTrue(first.contains("__name='a'"))
+        assertFalse(first.contains("var __tok='tok-b'"))
+        assertTrue(second.contains("var __tok='tok-b'"))
+        assertFalse(second.contains("var __tok='tok-a'"))
     }
 
     @Test

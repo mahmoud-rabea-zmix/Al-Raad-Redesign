@@ -194,6 +194,7 @@ private fun NavGraphBuilder.browserDestination(navController: NavHostController)
             onExit = { context.findActivity()?.finish() },
             userScripts = viewModel.userScripts,
             userScriptReportStore = viewModel.userScriptReportStore,
+            userScriptStorage = viewModel.userScriptStorage,
             handlers =
                 com.alraad.feature.browser.ui.BrowserHandlers(
                     detectedStreams =
