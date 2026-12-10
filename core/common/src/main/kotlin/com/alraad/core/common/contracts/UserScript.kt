@@ -44,14 +44,21 @@ object UserScriptMatcher {
         url: String,
     ): Boolean {
         val p = pattern.trim()
-        if (p.isEmpty() || p == "*" || p == UserScript.ALL_SITES) return true
-        if ('*' !in p) return url.contains(p)
+        return when {
+            p.isEmpty() || p == "*" || p == UserScript.ALL_SITES -> true
+            '*' !in p -> url.contains(p)
+            else -> Regex(globRegex(p)).containsMatchIn(url)
+        }
+    }
+
+    /** The glob for [pattern] as a regex: a star before a dot also allows the bare domain. */
+    private fun globRegex(pattern: String): String {
         val regex = StringBuilder("^")
         var i = 0
-        while (i < p.length) {
-            val c = p[i]
+        while (i < pattern.length) {
+            val c = pattern[i]
             if (c == '*') {
-                if (i + 1 < p.length && p[i + 1] == '.') {
+                if (i + 1 < pattern.length && pattern[i + 1] == '.') {
                     regex.append("(.*\\.)?")
                     i += 2
                 } else {
@@ -64,7 +71,7 @@ object UserScriptMatcher {
             }
         }
         regex.append("$")
-        return Regex(regex.toString()).containsMatchIn(url)
+        return regex.toString()
     }
 }
 
