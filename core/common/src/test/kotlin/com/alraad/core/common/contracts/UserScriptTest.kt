@@ -93,4 +93,58 @@ class UserScriptTest {
         assertTrue(wrapped.contains("https://example.com/a\\'b"))
         assertFalse(wrapped.contains("a'b');"))
     }
+
+    @Test
+    fun `the frame predicate follows the same rule as the page match`() {
+        assertEquals("true", UserScriptMatcher.jsPredicate("*://*/*"))
+        assertEquals("true", UserScriptMatcher.jsPredicate(""))
+        assertEquals("location.href.indexOf('example.com')!==-1", UserScriptMatcher.jsPredicate("example.com"))
+
+        val glob = UserScriptMatcher.jsPredicate("*://*.example.com/*")
+        assertTrue(glob.startsWith("new RegExp("))
+        assertTrue(glob.endsWith(".test(location.href)"))
+        assertEquals(null, UserScriptMatcher.regexSource("*://*/*"))
+    }
+
+    @Test
+    fun `the frame regex behaves exactly like the page match`() {
+        val source = UserScriptMatcher.regexSource("*://*.example.com/*")!!
+        assertTrue(Regex(source).containsMatchIn("https://www.example.com/watch"))
+        assertTrue(Regex(source).containsMatchIn("https://example.com/watch"))
+        assertFalse(Regex(source).containsMatchIn("https://example.com.evil.com/watch"))
+        assertFalse(Regex(source).containsMatchIn("https://other.com/watch"))
+
+        val literal = Regex(UserScriptMatcher.regexSource("*://example.com/a+b*")!!)
+        assertTrue(literal.containsMatchIn("https://example.com/a+b"))
+        assertFalse(literal.containsMatchIn("https://example.com/aab"))
+        assertTrue(UserScriptMatcher.matches("*://example.com/a+b*", "https://example.com/a+b"))
+        assertFalse(UserScriptMatcher.matches("*://example.com/a+b*", "https://example.com/aab"))
+    }
+
+    @Test
+    fun `all-frames wrapper decides from the frame url and asks for the token there`() {
+        val script = UserScript.new(name = "player", match = "*://*.soap2day.*", code = "addButtons();")
+        val wrapped = UserScriptRunner.wrapAllFrames(script)
+        assertTrue(wrapped.contains("addButtons();"))
+        assertTrue(wrapped.contains("if(!(new RegExp("))
+        assertTrue(wrapped.contains("AlRaadScript.token(location.href)"))
+        assertTrue(wrapped.contains("DOMContentLoaded"))
+        assertTrue(wrapped.contains("GM_addStyle"))
+        assertTrue(wrapped.contains("unsafeWindow"))
+        assertFalse(wrapped.contains("window.top!==window"))
+    }
+
+    @Test
+    fun `top-frame-only scripts skip sub-frames`() {
+        val script = UserScript.new(name = "ui", code = "ui();").copy(topFrameOnly = true)
+        val wrapped = UserScriptRunner.wrapAllFrames(script)
+        assertTrue(wrapped.contains("if(window.top!==window)return;"))
+        assertTrue(wrapped.contains("ui();"))
+    }
+
+    @Test
+    fun `all-frames wrapper keeps a broken pattern running everywhere`() {
+        val wrapped = UserScriptRunner.wrapAllFrames(UserScript.new(name = "x", code = "x();"))
+        assertTrue(wrapped.contains("if(!(true))return;"))
+    }
 }

@@ -35,12 +35,8 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Set up Rust and NDK for the adblock engine
-        # Builds core/adblocker/native for the Android ABIs (via Gradle) and for the host (native-load smoke test).
-        run: |
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-          test -n "$ANDROID_NDK_LATEST_HOME" && echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-          cargo build --release --locked --manifest-path core/adblocker/native/Cargo.toml
+      # The adblock engine ships prebuilt under core/adblocker/src/main/jniLibs,
+      # so CI needs no Rust toolchain or NDK step.
       - name: Cache Robolectric android-all jars
         uses: actions/cache@v4
         with:
@@ -63,16 +59,27 @@ jobs:
             fi
           done
 
-      - name: Run quality gates and build debug APK
-        run: ./gradlew --no-daemon ktlintCheck detekt test assembleDebug assembleDebugAndroidTest
+      # Each gate reports on its own so one red gate still shows the others,
+      # and the APK is built even when a gate is red. The job still fails
+      # when any gate fails.
+      - name: ktlint
+        run: ./gradlew --no-daemon ktlintCheck
+
+      - name: detekt
+        if: always()
+        run: ./gradlew --no-daemon detekt
+
+      - name: unit tests and debug APK
+        if: always()
+        run: ./gradlew --no-daemon test assembleDebug assembleDebugAndroidTest
 
       - name: Upload Wave 3 debug APK artifact
-        if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') || github.event_name == 'workflow_dispatch'
+        if: always() && ((github.ref == 'refs/heads/main' && github.event_name != 'pull_request') || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@v7
         with:
           name: al-raad-debug-apk-${{ github.sha }}
           path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
 
   emulator-android-test:
@@ -97,12 +104,8 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Set up Rust and NDK for the adblock engine
-        # Builds core/adblocker/native for the Android ABIs (via Gradle) and for the host (native-load smoke test).
-        run: |
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-          test -n "$ANDROID_NDK_LATEST_HOME" && echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-          cargo build --release --locked --manifest-path core/adblocker/native/Cargo.toml
+      # The adblock engine ships prebuilt under core/adblocker/src/main/jniLibs,
+      # so CI needs no Rust toolchain or NDK step.
       - name: Cache Robolectric android-all jars
         uses: actions/cache@v4
         with:

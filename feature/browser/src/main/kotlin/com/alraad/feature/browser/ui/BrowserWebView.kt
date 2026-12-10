@@ -95,6 +95,7 @@ fun BrowserWebView(
         remember(environment.userScriptReportStore) { UserScriptJsBridge(environment.userScriptReportStore) }
     val javaScriptEnabled = rememberUpdatedState(environment.settings.javaScriptEnabled)
     val userScripts by environment.userScripts.collectAsState()
+    val scriptInjector = remember { UserScriptInjector() }
     val latestHandlers = rememberUpdatedState(handlers)
     val autoPlayScope = rememberCoroutineScope()
     // Pages already given the one-off play attempt (tab + URL).
@@ -147,21 +148,25 @@ fun BrowserWebView(
                                     }
                                     // User scripts run on the WEBSITE, in the
                                     // page itself — never in our app UI and
-                                    // never in hidden resolver views. Each
-                                    // matching script runs once the DOM exists,
-                                    // and reports back what it did. A script
-                                    // the page cannot run (module syntax) is
-                                    // not injected; the reason is recorded so
-                                    // it shows in the script's results.
+                                    // never in hidden resolver views. The
+                                    // document-start injector has already
+                                    // delivered them to every frame, main
+                                    // document included, so the per-page call
+                                    // below only runs where that API is
+                                    // missing — never both, or a script would
+                                    // run twice and draw its UI twice.
                                     val scriptToken = scriptBridge.bindPage(url, id)
                                     UserScriptRunner.matching(userScripts, url).forEach { script ->
                                         val problem = UserScriptRunner.validate(script.code)
                                         if (problem != null) {
                                             environment.userScriptReportStore.recordRun(script.id, url)
                                             environment.userScriptReportStore.recordError(script.id, problem)
-                                        } else {
+                                        } else if (!scriptInjector.supportsAllFrames) {
                                             runCatching {
-                                                startedWebView.evaluateJavascript(UserScriptRunner.wrap(script, scriptToken, url), null)
+                                                startedWebView.evaluateJavascript(
+                                                    UserScriptRunner.wrap(script, scriptToken, url),
+                                                    null,
+                                                )
                                             }
                                         }
                                     }
@@ -233,6 +238,7 @@ fun BrowserWebView(
                         runCatching { addJavascriptInterface(jsBridge, SNIFFER_BRIDGE_NAME) }
                         runCatching { addJavascriptInterface(scriptBridge, SCRIPT_BRIDGE_NAME) }
                     }
+                    scriptInjector.sync(this, userScripts, javaScriptEnabled.value)
                     attachClients(this)
                 }
             },
@@ -248,8 +254,10 @@ fun BrowserWebView(
                     jsBridge.clearPage()
                     scriptBridge.clearPage()
                 }
+                scriptInjector.sync(webView, userScripts, javaScriptEnabled.value)
                 syncTabUrl(pageTabAssociator, activeTab, webView, onLoadingChange, jsBridge, scriptBridge)
             },
+            onRelease = { webView -> scriptInjector.clear(webView) },
         )
     }
 }

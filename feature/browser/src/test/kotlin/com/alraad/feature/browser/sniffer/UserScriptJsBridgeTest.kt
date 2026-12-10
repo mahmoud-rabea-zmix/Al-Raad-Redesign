@@ -43,4 +43,19 @@ class UserScriptJsBridgeTest {
             bridge.report(token, "s1", "x", "y")
             assertEquals(0, store.runs.first()["s1"]!!.reports.size)
         }
+
+    @Test
+    fun `token hands every frame the page token and refuses non-http pages`() =
+        runTest {
+            val store = UserScriptReportStore()
+            val bridge = UserScriptJsBridge(store)
+
+            val frameToken = bridge.token("https://player.example.net/embed")
+            assertTrue(frameToken.isNotEmpty())
+            assertEquals(frameToken, bridge.bindPage("https://site.example/watch", "tab-1"))
+            assertEquals(frameToken, bridge.token("https://player.example.net/embed"))
+
+            assertEquals("", bridge.token("file:///x.html"))
+            assertEquals("", bridge.token(""))
+        }
 }

@@ -2,6 +2,7 @@ package com.alraad.data.repo
 
 import com.alraad.core.common.contracts.UserScript
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,6 +15,14 @@ class UserScriptJsonTest {
                 UserScript(id = "2", name = "ads", match = "*://*.x.com/*", code = "ads();", enabled = false),
             )
         assertEquals(scripts, UserScriptJson.decode(UserScriptJson.encode(scripts)))
+    }
+
+    @Test
+    fun `scripts saved before the frame option still load and keep running in every frame`() {
+        val legacy = """[{"id":"1","name":"dark","match":"*://*/*","code":"dark();","enabled":true}]"""
+        val decoded = UserScriptJson.decode(legacy)
+        assertEquals(1, decoded.size)
+        assertFalse(decoded[0].topFrameOnly)
     }
 
     @Test

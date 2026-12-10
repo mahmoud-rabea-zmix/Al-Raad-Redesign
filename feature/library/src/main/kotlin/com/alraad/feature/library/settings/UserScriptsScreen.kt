@@ -171,6 +171,9 @@ private fun UserScriptRow(
                 if (script.match == UserScript.ALL_SITES) "يعمل على كل المواقع" else "يعمل على ${script.match}",
                 style = MaterialTheme.typography.bodySmall,
             )
+            if (script.topFrameOnly) {
+                Text("المستند الرئيسي بس", style = MaterialTheme.typography.bodySmall)
+            }
         }
         IconButton(onClick = onEdit) {
             Icon(Icons.Default.Edit, contentDescription = "تعديل")
@@ -201,6 +204,7 @@ private fun UserScriptEditorScreen(
     var name by remember(script.id) { mutableStateOf(script.name) }
     var match by remember(script.id) { mutableStateOf(script.match) }
     var code by remember(script.id) { mutableStateOf(script.code) }
+    var topFrameOnly by remember(script.id) { mutableStateOf(script.topFrameOnly) }
 
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
@@ -231,6 +235,19 @@ private fun UserScriptEditorScreen(
             singleLine = true,
         )
         Text("سيبه زي ما هو لكل المواقع، أو اكتب نمط زي *://*.example.com/*", style = MaterialTheme.typography.bodySmall)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("المستند الرئيسي بس", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "مقفول = السكربت بيشتغل جوه كل الإطارات، زي مشغّل بيتحمّل في iframe. افتحه لو سكربت اتكسر جوه إطارات إعلانات.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(checked = topFrameOnly, onCheckedChange = { topFrameOnly = it })
+        }
         OutlinedTextField(
             value = code,
             onValueChange = { code = it },
@@ -260,7 +277,15 @@ private fun UserScriptEditorScreen(
                     when {
                         name.isBlank() -> toast(context, "اكتب اسم للسكربت")
                         code.isBlank() -> toast(context, "الكود فاضي")
-                        else -> onSave(script.copy(name = name.trim(), match = match.trim().ifBlank { UserScript.ALL_SITES }, code = code))
+                        else ->
+                            onSave(
+                                script.copy(
+                                    name = name.trim(),
+                                    match = match.trim().ifBlank { UserScript.ALL_SITES },
+                                    code = code,
+                                    topFrameOnly = topFrameOnly,
+                                ),
+                            )
                     }
                 },
                 modifier = Modifier.weight(1f),

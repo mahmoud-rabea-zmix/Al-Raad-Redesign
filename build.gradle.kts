@@ -18,5 +18,10 @@ subprojects {
     extensions.configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
         buildUponDefaultConfig = true
         config.setFrom(rootProject.files("config/detekt/detekt.yml"))
+        // Findings that already existed when this tree became the stable base
+        // (Dec 10, 2026) are recorded in the baseline so the gate fails only on
+        // new ones. Paths are relative to the repository root for every module.
+        baseline = rootProject.file("config/detekt/detekt-baseline.xml")
+        basePath = rootProject.projectDir.absolutePath
     }
 }
