@@ -1,0 +1,40 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues></ManuallySuppressedIssues>
+  <CurrentIssues>
+    <ID>InvalidPackageDeclaration:LibraryViewModelTest.kt$package com.alraad.feature.library</ID>
+    <ID>LongMethod:DetectedStreamPicker.kt$@Composable fun DetectedStreamPicker( items: List&lt;DetectedStreamItem&gt;, onPlay: (DetectedStreamItem) -&gt; Unit, onCopy: (DetectedStreamItem) -&gt; Unit, onSave: (DetectedStreamItem, String) -&gt; Unit, onCopyLicense: (String) -&gt; Unit = {}, modifier: Modifier = Modifier, )</ID>
+    <ID>LongMethod:FetchXhrCaptureScript.kt$FetchXhrCaptureScript$fun build(token: String): String</ID>
+    <ID>LongMethod:NetworkScreen.kt$@Composable fun NetworkScreen( viewModel: NetworkViewModel, modifier: Modifier = Modifier, )</ID>
+    <ID>LongMethod:RuntimeBrowserBackTest.kt$RuntimeBrowserBackTest$@Test(timeout = 300_000) fun backHistoryCreatesTabAndSectionsRetainWebViews()</ID>
+    <ID>LongMethod:UserScriptsScreen.kt$@Composable private fun UserScriptEditorScreen( script: UserScript, isNew: Boolean, run: UserScriptRun?, onSave: (UserScript) -&gt; Unit, onDelete: () -&gt; Unit, onClearResults: () -&gt; Unit, onBack: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>LongMethod:WebViewStreamResolver.kt$WebViewStreamResolver$override suspend fun discover( pageUrl: String, tabId: String, )</ID>
+    <ID>LongMethod:WebViewStreamResolver.kt$WebViewStreamResolver$override suspend fun resolve( sourcePageUrl: String, previous: StreamUrl, ): StreamUrl?</ID>
+    <ID>LongParameterList:BrowserScreen.kt$( tabManager: TabManager, webViewIntegration: WebViewIntegrationHelper, diagnosticsLogger: DiagnosticsLogger, sniffer: StreamSniffer, subtitleSniffer: SubtitleSniffer, settings: AppSettings, handlers: BrowserHandlers, userScripts: StateFlow&lt;List&lt;UserScript&gt;&gt;, userScriptReportStore: UserScriptReportStore, )</ID>
+    <ID>LongParameterList:BrowserScreen.kt$( tabManager: TabManager, webViewIntegration: WebViewIntegrationHelper, diagnosticsLogger: DiagnosticsLogger, sniffer: StreamSniffer, subtitleSniffer: SubtitleSniffer, settings: AppSettings, webViewPool: BrowserWebViewPool, userScripts: StateFlow&lt;List&lt;UserScript&gt;&gt;, userScriptReportStore: UserScriptReportStore, )</ID>
+    <ID>LongParameterList:PosterCard.kt$( title: String, meta: String, posterUrl: String?, onClick: () -&gt; Unit, modifier: Modifier = Modifier, showPlayBadge: Boolean = true, // e.g. "1080p", "NEW", "DRM" badgeText: String? = null, // Library refresh: null hides the button (items without a source page). refreshState: RefreshState? = null, onRefresh: (() -&gt; Unit)? = null, )</ID>
+    <ID>LongParameterList:UserScriptsScreen.kt$( script: UserScript, isNew: Boolean, run: UserScriptRun?, onSave: (UserScript) -&gt; Unit, onDelete: () -&gt; Unit, onClearResults: () -&gt; Unit, onBack: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>NestedBlockDepth:BraveFilterLists.kt$BraveFilterLists$fun refresh(context: Context): String</ID>
+    <ID>NestedBlockDepth:M3u8Parser.kt$M3u8Parser$fun parse( playlistUrl: String, content: String, ): ParsedM3u8</ID>
+    <ID>ReturnCount:BraveAdBlocker.kt$BraveAdBlocker$override fun shouldBlockNow( url: String, sourceUrl: String, resourceType: String, ): Boolean?</ID>
+    <ID>ReturnCount:BraveAdBlocker.kt$BraveAdBlocker$private fun checkBlocked( url: String, sourceUrl: String, resourceType: String, ): Boolean</ID>
+    <ID>ReturnCount:BrowserViewModel.kt$BrowserViewModel.&lt;no name provided&gt;$@Suppress("LongMethod") override fun onStreamObserved( stream: StreamUrl, pageUrl: String?, tabId: String?, )</ID>
+    <ID>ReturnCount:SnifferJsBridge.kt$SnifferJsBridge$private fun parseReport(payload: String): ParsedReport?</ID>
+    <ID>ReturnCount:UserScript.kt$UserScriptMatcher$fun matches( pattern: String, url: String, ): Boolean</ID>
+    <ID>ThrowsCount:BraveFilterLists.kt$BraveFilterLists$fun refresh(context: Context): String</ID>
+    <ID>TooGenericExceptionCaught:BraveAdBlocker.kt$BraveAdBlocker$error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:BraveAdBlocker.kt$RealBraveEngineHandle.Companion$error: Throwable</ID>
+    <ID>TooManyFunctions:BraveAdBlocker.kt$BraveAdBlocker : AdBlocker</ID>
+    <ID>TooManyFunctions:BraveFilterLists.kt$BraveFilterLists</ID>
+    <ID>TooManyFunctions:FileDiagnosticsLogger.kt$FileDiagnosticsLogger : DiagnosticsLogger</ID>
+    <ID>TooManyFunctions:SnifferJsBridge.kt$SnifferJsBridge</ID>
+    <ID>UnusedPrivateProperty:StreamPreflight.kt$StreamPreflight$val code = connection.responseCode</ID>
+    <ID>UseCheckOrError:BraveFilterLists.kt$BraveFilterLists$throw IllegalStateException("Cannot create list directory")</ID>
+    <ID>UseCheckOrError:BraveFilterLists.kt$BraveFilterLists$throw IllegalStateException("HTTP ${connection.responseCode}")</ID>
+    <ID>UseCheckOrError:BraveFilterLists.kt$BraveFilterLists$throw IllegalStateException("Invalid list directory")</ID>
+    <ID>UseCheckOrError:BraveFilterLists.kt$BraveFilterLists$throw IllegalStateException("القائمة أكبر من 8MB")</ID>
+    <ID>UseCheckOrError:BraveFilterLists.kt$BraveFilterLists$throw IllegalStateException("القائمة فارغة أو غير صالحة")</ID>
+    <ID>UseCheckOrError:BraveFilterLists.kt$BraveFilterLists$throw IllegalStateException("تعذر إنشاء مجلد القوائم")</ID>
+    <ID>UseCheckOrError:BraveFilterLists.kt$BraveFilterLists$throw IllegalStateException("لا توجد قواعد صالحة بعد التحديث")</ID>
+  </CurrentIssues>
+</SmellBaseline>

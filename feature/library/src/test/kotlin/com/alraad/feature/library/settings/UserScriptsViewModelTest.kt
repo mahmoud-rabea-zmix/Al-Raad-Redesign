@@ -46,7 +46,9 @@ class UserScriptsViewModelTest {
     fun `save adds a script and toggle flips it`() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            val (vm, repo, _, _) = viewModel()
+            val fixture = viewModel()
+            val vm = fixture.vm
+            val repo = fixture.repo
             val script = UserScript.new(name = "dark", code = "dark();")
             vm.save(script)
             advanceUntilIdle()
@@ -62,7 +64,9 @@ class UserScriptsViewModelTest {
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             val script = UserScript.new(name = "dark", code = "dark();")
-            val (vm, repo, _, _) = viewModel(listOf(script))
+            val fixture = viewModel(listOf(script))
+            val vm = fixture.vm
+            val repo = fixture.repo
             vm.duplicate(script)
             advanceUntilIdle()
             assertEquals(2, repo.stored.value.size)
@@ -81,7 +85,9 @@ class UserScriptsViewModelTest {
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             val script = UserScript.new(name = "dark", code = "dark();")
-            val (vm, _, store, _) = viewModel(listOf(script))
+            val fixture = viewModel(listOf(script))
+            val vm = fixture.vm
+            val store = fixture.store
             store.startRun(script.id, "https://example.com/")
             store.report(script.id, "الرابط", "https://cdn.example.com/v.mp4")
             assertEquals(1, vm.runs.first().size)
@@ -95,7 +101,9 @@ class UserScriptsViewModelTest {
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             val script = UserScript.new(name = "dark", code = "old();")
-            val (vm, _, store, _) = viewModel(listOf(script))
+            val fixture = viewModel(listOf(script))
+            val vm = fixture.vm
+            val store = fixture.store
             store.startRun(script.id, "https://example.com/")
             store.report(script.id, "قديم", "1")
 
@@ -110,7 +118,9 @@ class UserScriptsViewModelTest {
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             val script = UserScript.new(name = "dark", code = "old();")
-            val (vm, _, store, _) = viewModel(listOf(script))
+            val fixture = viewModel(listOf(script))
+            val vm = fixture.vm
+            val store = fixture.store
             store.startRun(script.id, "https://example.com/")
             store.report(script.id, "قديم", "1")
 
@@ -125,7 +135,10 @@ class UserScriptsViewModelTest {
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             val script = UserScript.new(name = "dark", code = "dark();")
-            val (vm, _, store, storage) = viewModel(listOf(script))
+            val fixture = viewModel(listOf(script))
+            val vm = fixture.vm
+            val store = fixture.store
+            val storage = fixture.storage
             store.startRun(script.id, "https://example.com/")
             storage.set(script.id, "mode", "on")
 

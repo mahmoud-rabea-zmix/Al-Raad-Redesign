@@ -63,13 +63,10 @@ fun BrowserScreen(
             tabManager = tabManager,
             webViewIntegration = webViewIntegration,
             diagnosticsLogger = diagnosticsLogger,
-            sniffer = sniffer,
-            subtitleSniffer = subtitleSniffer,
+            capture = BrowserCaptureServices(sniffer, subtitleSniffer),
             settings = settings,
             handlers = handlers,
-            userScripts = userScripts,
-            userScriptReportStore = userScriptReportStore,
-            userScriptStorage = userScriptStorage,
+            scripts = BrowserUserScriptServices(userScripts, userScriptReportStore, userScriptStorage),
         )
 
     BrowserTabLifecycle(
@@ -175,18 +172,26 @@ private data class BrowserScreenState(
     val fullscreenHost: WebViewFullscreenHost?,
 )
 
+private data class BrowserCaptureServices(
+    val streams: StreamSniffer,
+    val subtitles: SubtitleSniffer,
+)
+
+private data class BrowserUserScriptServices(
+    val scripts: StateFlow<List<UserScript>>,
+    val reports: UserScriptReportStore,
+    val storage: UserScriptStorage,
+)
+
 @Composable
 private fun rememberBrowserScreenState(
     tabManager: TabManager,
     webViewIntegration: WebViewIntegrationHelper,
     diagnosticsLogger: DiagnosticsLogger,
-    sniffer: StreamSniffer,
-    subtitleSniffer: SubtitleSniffer,
+    capture: BrowserCaptureServices,
     settings: AppSettings,
     handlers: BrowserHandlers,
-    userScripts: StateFlow<List<UserScript>>,
-    userScriptReportStore: UserScriptReportStore,
-    userScriptStorage: UserScriptStorage,
+    scripts: BrowserUserScriptServices,
 ): BrowserScreenState {
     val tabState by tabManager.state.collectAsState()
     val activeTab = tabState.tabs.firstOrNull { it.id == tabState.activeTabId }
@@ -205,13 +210,10 @@ private fun rememberBrowserScreenState(
             tabManager,
             webViewIntegration,
             diagnosticsLogger,
-            sniffer,
-            subtitleSniffer,
+            capture,
             settings,
             webViewPool,
-            userScripts,
-            userScriptReportStore,
-            userScriptStorage,
+            scripts,
         )
     val detectedStreams = handlers.detectedStreams.streams
     val snifferSheetOpen = remember { mutableStateOf(false) }
@@ -273,16 +275,7 @@ private fun BrowserScreenContent(
                     onOpenSniffer = { state.snifferSheetOpen.value = true },
                 ),
             webViewContent = {
-                BrowserWebViewHost(
-                    activeTab = state.activeTab,
-                    environment = state.environment,
-                    backgroundColor = state.backgroundColor,
-                    handlers = handlers,
-                    pageTabAssociator = state.pageTabAssociator,
-                    onLoadingChange = { state.isLoading.value = it },
-                    onProgressChange = { state.progress.value = it },
-                    fullscreenHost = state.fullscreenHost,
-                )
+                BrowserWebViewHost(state, handlers)
             },
         )
     }
@@ -402,48 +395,39 @@ private fun createBrowserWebViewEnvironment(
     tabManager: TabManager,
     webViewIntegration: WebViewIntegrationHelper,
     diagnosticsLogger: DiagnosticsLogger,
-    sniffer: StreamSniffer,
-    subtitleSniffer: SubtitleSniffer,
+    capture: BrowserCaptureServices,
     settings: AppSettings,
     webViewPool: BrowserWebViewPool,
-    userScripts: StateFlow<List<UserScript>>,
-    userScriptReportStore: UserScriptReportStore,
-    userScriptStorage: UserScriptStorage,
+    scripts: BrowserUserScriptServices,
 ): BrowserWebViewEnvironment =
     BrowserWebViewEnvironment(
         tabManager = tabManager,
         webViewIntegration = webViewIntegration,
         diagnosticsLogger = diagnosticsLogger,
-        sniffer = sniffer,
-        subtitleSniffer = subtitleSniffer,
+        sniffer = capture.streams,
+        subtitleSniffer = capture.subtitles,
         settings = settings,
         webViewPool = webViewPool,
-        userScripts = userScripts,
-        userScriptReportStore = userScriptReportStore,
-        userScriptStorage = userScriptStorage,
+        userScripts = scripts.scripts,
+        userScriptReportStore = scripts.reports,
+        userScriptStorage = scripts.storage,
     )
 
 @Composable
 private fun BrowserWebViewHost(
-    activeTab: BrowserTab?,
-    environment: BrowserWebViewEnvironment,
-    backgroundColor: Color,
+    state: BrowserScreenState,
     handlers: BrowserHandlers,
-    pageTabAssociator: PageTabAssociator,
-    onLoadingChange: (Boolean) -> Unit,
-    onProgressChange: (Float) -> Unit,
-    fullscreenHost: WebViewFullscreenHost?,
 ) {
-    key(activeTab?.id) {
+    key(state.activeTabId) {
         BrowserWebView(
-            activeTab = activeTab,
-            environment = environment,
-            backgroundColor = backgroundColor,
+            activeTab = state.activeTab,
+            environment = state.environment,
+            backgroundColor = state.backgroundColor,
             handlers = handlers,
-            pageTabAssociator = pageTabAssociator,
-            onLoadingChange = onLoadingChange,
-            onProgressChange = onProgressChange,
-            fullscreenHost = fullscreenHost,
+            pageTabAssociator = state.pageTabAssociator,
+            onLoadingChange = { state.isLoading.value = it },
+            onProgressChange = { state.progress.value = it },
+            fullscreenHost = state.fullscreenHost,
         )
     }
 }

@@ -72,21 +72,24 @@ fun UserScriptsScreen(
             script = editing!!,
             isNew = isNewScript,
             runs = runs[editing!!.id].orEmpty(),
-            onSave = { saved ->
-                viewModel.save(saved)
-                editing = null
-                isNewScript = false
-            },
-            onDelete = {
-                viewModel.delete(editing!!.id)
-                editing = null
-                isNewScript = false
-            },
-            onClearResults = { viewModel.clearReports(editing!!.id) },
-            onBack = {
-                editing = null
-                isNewScript = false
-            },
+            actions =
+                UserScriptEditorActions(
+                    onSave = { saved ->
+                        viewModel.save(saved)
+                        editing = null
+                        isNewScript = false
+                    },
+                    onDelete = {
+                        viewModel.delete(editing!!.id)
+                        editing = null
+                        isNewScript = false
+                    },
+                    onClearResults = { viewModel.clearReports(editing!!.id) },
+                    onBack = {
+                        editing = null
+                        isNewScript = false
+                    },
+                ),
             modifier = modifier,
         )
     } else {
@@ -185,15 +188,19 @@ private fun UserScriptRow(
     }
 }
 
+private data class UserScriptEditorActions(
+    val onSave: (UserScript) -> Unit,
+    val onDelete: () -> Unit,
+    val onClearResults: () -> Unit,
+    val onBack: () -> Unit,
+)
+
 @Composable
 private fun UserScriptEditorScreen(
     script: UserScript,
     isNew: Boolean,
     runs: List<UserScriptRun>,
-    onSave: (UserScript) -> Unit,
-    onDelete: () -> Unit,
-    onClearResults: () -> Unit,
-    onBack: () -> Unit,
+    actions: UserScriptEditorActions,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -207,7 +214,7 @@ private fun UserScriptEditorScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = actions.onBack) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "رجوع")
             }
             Text(
@@ -215,30 +222,7 @@ private fun UserScriptEditorScreen(
                 style = MaterialTheme.typography.titleLarge,
             )
         }
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text("الاسم") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-        )
-        OutlinedTextField(
-            value = match,
-            onValueChange = { match = it },
-            label = { Text("يعمل على") },
-            placeholder = { Text(UserScript.ALL_SITES) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-        )
-        Text("سيبه زي ما هو لكل المواقع، أو اكتب نمط زي *://*.example.com/*", style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(
-            value = code,
-            onValueChange = { code = it },
-            label = { Text("الكود (JavaScript)") },
-            modifier = Modifier.fillMaxWidth().height(220.dp),
-            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        )
+        UserScriptEditorFields(name, match, code, { name = it }, { match = it }, { code = it })
         Text(
             "السكربت يقدر يبلّغ عن اللي عمله بسطر: AlRaad.report(\"الرابط\", link). وفيه كمان " +
                 "AlRaad.storage و AlRaad.video() و AlRaad.overlay(). كل سكربت ليه نتايجه لوحده.",
@@ -250,36 +234,84 @@ private fun UserScriptEditorScreen(
                 clipboard.setText(AnnotatedString(value))
                 toast(context, "تم النسخ")
             },
-            onClear = onClearResults,
+            onClear = actions.onClearResults,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Button(
-                onClick = {
-                    when {
-                        name.isBlank() -> toast(context, "اكتب اسم للسكربت")
-                        code.isBlank() -> toast(context, "الكود فاضي")
-                        else -> onSave(script.copy(name = name.trim(), match = match.trim().ifBlank { UserScript.ALL_SITES }, code = code))
-                    }
-                },
-                modifier = Modifier.weight(1f),
-            ) {
-                Text("حفظ")
-            }
-            TextButton(
-                onClick = {
-                    clipboard.setText(AnnotatedString(code))
-                    toast(context, "تم نسخ الكود")
-                },
-            ) {
-                Text("نسخ الكود")
-            }
-            if (!isNew) {
-                TextButton(onClick = onDelete) {
-                    Text("حذف")
+        UserScriptEditorButtons(
+            showDelete = !isNew,
+            onSave = {
+                when {
+                    name.isBlank() -> toast(context, "اكتب اسم للسكربت")
+                    code.isBlank() -> toast(context, "الكود فاضي")
+                    else ->
+                        actions.onSave(
+                            script.copy(name = name.trim(), match = match.trim().ifBlank { UserScript.ALL_SITES }, code = code),
+                        )
                 }
+            },
+            onCopy = {
+                clipboard.setText(AnnotatedString(code))
+                toast(context, "تم نسخ الكود")
+            },
+            onDelete = actions.onDelete,
+        )
+    }
+}
+
+@Composable
+private fun UserScriptEditorFields(
+    name: String,
+    match: String,
+    code: String,
+    onName: (String) -> Unit,
+    onMatch: (String) -> Unit,
+    onCode: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = name,
+        onValueChange = onName,
+        label = { Text("الاسم") },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+    )
+    OutlinedTextField(
+        value = match,
+        onValueChange = onMatch,
+        label = { Text("يعمل على") },
+        placeholder = { Text(UserScript.ALL_SITES) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+    )
+    Text("سيبه زي ما هو لكل المواقع، أو اكتب نمط زي *://*.example.com/*", style = MaterialTheme.typography.bodySmall)
+    OutlinedTextField(
+        value = code,
+        onValueChange = onCode,
+        label = { Text("الكود (JavaScript)") },
+        modifier = Modifier.fillMaxWidth().height(220.dp),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+    )
+}
+
+@Composable
+private fun UserScriptEditorButtons(
+    showDelete: Boolean,
+    onSave: () -> Unit,
+    onCopy: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Button(onClick = onSave, modifier = Modifier.weight(1f)) {
+            Text("حفظ")
+        }
+        TextButton(onClick = onCopy) {
+            Text("نسخ الكود")
+        }
+        if (showDelete) {
+            TextButton(onClick = onDelete) {
+                Text("حذف")
             }
         }
     }

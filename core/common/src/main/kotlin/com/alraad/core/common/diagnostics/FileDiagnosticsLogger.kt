@@ -34,7 +34,6 @@ import kotlinx.coroutines.launch
  * newlines round-trip losslessly. Legacy v1 lines (no V2 marker, raw values) stay
  * readable. Export decodes entries while preserving only sanitized diagnostic content.
  */
-@Suppress("TooManyFunctions")
 class FileDiagnosticsLogger(
     private val logFile: File,
     private val scope: CoroutineScope,

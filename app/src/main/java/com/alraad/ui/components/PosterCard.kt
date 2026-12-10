@@ -49,12 +49,13 @@ fun PosterCard(
     posterUrl: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    extras: PosterCardExtras = PosterCardExtras(),
+    showPlayBadge: Boolean = true,
+    // e.g. "1080p", "NEW", "DRM"
+    badgeText: String? = null,
+    // Library refresh: null hides the button (items without a source page).
+    refreshState: RefreshState? = null,
+    onRefresh: (() -> Unit)? = null,
 ) {
-    val showPlayBadge = extras.showPlayBadge
-    val badgeText = extras.badgeText
-    val refreshState = extras.refreshState
-    val onRefresh = extras.onRefresh
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, label = "posterScale")

@@ -11,6 +11,7 @@ import com.alraad.core.common.fakes.FakeSavedStreamsRepository
 import com.alraad.core.common.fakes.FakeSettingsRepository
 import com.alraad.core.common.fakes.FakeStreamResolver
 import com.alraad.core.common.fakes.FakeUserScriptRepository
+import com.alraad.core.common.fakes.FakeUserScriptStorage
 import com.alraad.feature.browser.actions.StreamActions
 import com.alraad.feature.browser.sniffer.StreamSniffer
 import com.alraad.feature.browser.sniffer.SubtitleSniffer
@@ -68,6 +69,7 @@ class BrowserViewModelHistoryBookmarkTest {
                 settingsRepository = FakeSettingsRepository(),
                 userScriptRepository = FakeUserScriptRepository(),
                 userScriptReportStore = UserScriptReportStore(),
+                userScriptStorage = FakeUserScriptStorage(),
                 historyRepository = history,
                 bookmarksRepository = bookmarks,
             )

@@ -17,6 +17,7 @@ subprojects {
 
     extensions.configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
         buildUponDefaultConfig = true
+        baseline = rootProject.file("config/detekt/stable-baseline.xml")
         config.setFrom(rootProject.files("config/detekt/detekt.yml"))
     }
 }

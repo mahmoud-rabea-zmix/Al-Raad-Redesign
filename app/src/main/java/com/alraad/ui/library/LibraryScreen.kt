@@ -34,7 +34,6 @@ import com.alraad.feature.library.ui.RefreshState
 import com.alraad.ui.components.AlRaadChip
 import com.alraad.ui.components.AlRaadPrimaryButton
 import com.alraad.ui.components.PosterCard
-import com.alraad.ui.components.PosterCardExtras
 
 @Composable
 fun RedesignedLibraryScreen(
@@ -93,35 +92,16 @@ fun RedesignedLibraryScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(filtered) { item ->
-                    LibraryPosterItem(
-                        item = item,
+                    PosterCard(
+                        title = item.title,
+                        meta = item.meta,
+                        posterUrl = item.posterUrl,
+                        onClick = { onItemClick(item) },
                         refreshState = refreshStates[item.id],
-                        onRefresh = onRefresh,
-                        onItemClick = onItemClick,
+                        onRefresh = if (item.canRefresh) onRefresh?.let { refresh -> { refresh(item) } } else null,
                     )
                 }
             }
         }
     }
-}
-
-/** One poster in the Library grid, with its own refresh button when the item has a source page. */
-@Composable
-private fun LibraryPosterItem(
-    item: LibraryItem,
-    refreshState: RefreshState?,
-    onRefresh: ((LibraryItem) -> Unit)?,
-    onItemClick: (LibraryItem) -> Unit,
-) {
-    PosterCard(
-        title = item.title,
-        meta = item.meta,
-        posterUrl = item.posterUrl,
-        onClick = { onItemClick(item) },
-        extras =
-            PosterCardExtras(
-                refreshState = refreshState,
-                onRefresh = if (item.canRefresh) onRefresh?.let { refresh -> { refresh(item) } } else null,
-            ),
-    )
 }

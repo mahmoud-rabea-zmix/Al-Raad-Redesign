@@ -21,7 +21,9 @@ import org.json.JSONArray
  * The bridge reports run lines, errors and storage into the shared
  * [UserScriptReportStore] and the app's own per-script [UserScriptStorage]. It
  * exposes no app action and no data beyond the calling script's own storage.
+ * Each operation needs its own JavascriptInterface entry point.
  */
+@Suppress("TooManyFunctions")
 class UserScriptJsBridge(
     private val store: UserScriptReportStore,
     private val storage: UserScriptStorage,
@@ -131,11 +133,12 @@ class UserScriptJsBridge(
      * "unattributed" handle: results from code that could not be traced back to
      * one script, shown on their own line and never under a script.
      */
-    private fun scriptIdFor(ticket: String): String? {
-        if (pageToken.get() == null) return null
-        if (ticket.isEmpty()) return UserScriptReportStore.UNATTRIBUTED_ID
-        return scriptIdsByTicket[ticket]
-    }
+    private fun scriptIdFor(ticket: String): String? =
+        when {
+            pageToken.get() == null -> null
+            ticket.isEmpty() -> UserScriptReportStore.UNATTRIBUTED_ID
+            else -> scriptIdsByTicket[ticket]
+        }
 
     private fun isHttpUrl(value: String): Boolean = value.startsWith("http://") || value.startsWith("https://")
 }

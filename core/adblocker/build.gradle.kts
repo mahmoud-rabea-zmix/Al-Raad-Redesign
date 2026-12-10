@@ -51,13 +51,3 @@ dependencies {
 
 // The Brave engine ships prebuilt (libadblock_ffi.so under src/main/jniLibs,
 // adapted from the FLASH TV Brave integration); no cargo/NDK build runs here.
-
-// This module is the vendored Brave engine adapted from the FLASH TV integration.
-// It predates this repo's detekt config and was never detekt-clean (15 findings
-// on the pre-existing tree: NestedBlockDepth, TooManyFunctions, ReturnCount,
-// UseCheckOrError, TooGenericExceptionCaught), so detekt stopped the build
-// before any test or APK ran. Detekt is turned off for this module only; the
-// rest of the tree stays gated.
-tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
-    enabled = false
-}
