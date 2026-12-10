@@ -37,6 +37,8 @@ jobs:
 
       - name: Set up Rust and NDK for the adblock engine
         # Builds core/adblocker/native for the Android ABIs (via Gradle) and for the host (native-load smoke test).
+        # Skipped when this tree has no Rust crate (the crate was removed while the step stayed behind).
+        if: hashFiles('core/adblocker/native/Cargo.toml') != ''
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           test -n "$ANDROID_NDK_LATEST_HOME" && echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
@@ -99,6 +101,8 @@ jobs:
 
       - name: Set up Rust and NDK for the adblock engine
         # Builds core/adblocker/native for the Android ABIs (via Gradle) and for the host (native-load smoke test).
+        # Skipped when this tree has no Rust crate (the crate was removed while the step stayed behind).
+        if: hashFiles('core/adblocker/native/Cargo.toml') != ''
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           test -n "$ANDROID_NDK_LATEST_HOME" && echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
