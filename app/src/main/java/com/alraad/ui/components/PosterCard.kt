@@ -39,20 +39,6 @@ import com.alraad.core.designsystem.theme.AlRaadShapes
 import com.alraad.feature.library.ui.RefreshState
 
 /**
- * The optional parts of a [PosterCard]: the play badge, a corner badge
- * ("1080p", "NEW", "DRM") and the Library refresh button. Grouped so the card
- * itself keeps a short parameter list.
- */
-data class PosterCardExtras(
-    val showPlayBadge: Boolean = true,
-    // e.g. "1080p", "NEW", "DRM"
-    val badgeText: String? = null,
-    // Library refresh: null hides the button (items without a source page).
-    val refreshState: RefreshState? = null,
-    val onRefresh: (() -> Unit)? = null,
-)
-
-/**
  * Coil poster card — 16:9, 16dp radius, gradient overlay, press scale 0.97.
  * Use in Home rails + Library grid. Same component, two sizes.
  */

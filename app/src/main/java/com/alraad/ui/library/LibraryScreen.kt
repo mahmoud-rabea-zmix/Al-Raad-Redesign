@@ -93,19 +93,35 @@ fun RedesignedLibraryScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(filtered) { item ->
-                    PosterCard(
-                        title = item.title,
-                        meta = item.meta,
-                        posterUrl = item.posterUrl,
-                        onClick = { onItemClick(item) },
-                        extras =
-                            PosterCardExtras(
-                                refreshState = refreshStates[item.id],
-                                onRefresh = if (item.canRefresh) onRefresh?.let { refresh -> { refresh(item) } } else null,
-                            ),
+                    LibraryPosterItem(
+                        item = item,
+                        refreshState = refreshStates[item.id],
+                        onRefresh = onRefresh,
+                        onItemClick = onItemClick,
                     )
                 }
             }
         }
     }
+}
+
+/** One poster in the Library grid, with its own refresh button when the item has a source page. */
+@Composable
+private fun LibraryPosterItem(
+    item: LibraryItem,
+    refreshState: RefreshState?,
+    onRefresh: ((LibraryItem) -> Unit)?,
+    onItemClick: (LibraryItem) -> Unit,
+) {
+    PosterCard(
+        title = item.title,
+        meta = item.meta,
+        posterUrl = item.posterUrl,
+        onClick = { onItemClick(item) },
+        extras =
+            PosterCardExtras(
+                refreshState = refreshState,
+                onRefresh = if (item.canRefresh) onRefresh?.let { refresh -> { refresh(item) } } else null,
+            ),
+    )
 }
