@@ -24,8 +24,8 @@ class PopupBlockingWebChromeClient(
     private val logger: DiagnosticsLogger,
     private val onProgressChanged: (Int) -> Unit = {},
     private val isAdBlocked: (url: String, sourceUrl: String) -> Boolean = { _, _ -> false },
-    private val onShowCustomView: (View, WebChromeClient.CustomViewCallback) -> Unit = { _, _ -> },
-    private val onHideCustomView: () -> Unit = {},
+    private val showCustomViewHandler: (View, WebChromeClient.CustomViewCallback) -> Unit = { _, _ -> },
+    private val hideCustomViewHandler: () -> Unit = {},
 ) : WebChromeClient() {
     /** Last URL seen for this client, so a fullscreen request can be logged with its page. */
     @Volatile
@@ -55,7 +55,7 @@ class PopupBlockingWebChromeClient(
             "Fullscreen requested",
             mapOf("url" to (lastUrl ?: "")),
         )
-        onShowCustomView(view, callback)
+        showCustomViewHandler(view, callback)
     }
 
     override fun onHideCustomView() {
@@ -65,7 +65,7 @@ class PopupBlockingWebChromeClient(
             "Fullscreen left by the page",
             mapOf("url" to (lastUrl ?: "")),
         )
-        onHideCustomView()
+        hideCustomViewHandler()
     }
 
     override fun onCreateWindow(

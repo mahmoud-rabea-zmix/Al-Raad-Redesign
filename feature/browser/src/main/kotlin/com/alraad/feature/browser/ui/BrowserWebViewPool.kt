@@ -5,6 +5,7 @@ import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.alraad.feature.browser.R
 
 /**
  * Keeps one WebView per live tab for the lifetime of the singleton TabManager.
@@ -81,6 +82,7 @@ class BrowserWebViewPool(context: Context) {
     /** Drop screen-owned callbacks while retaining each WebView's document and history. */
     fun detachCallbacks() {
         views.values.forEach { webView ->
+            webView.setTag(R.id.alraad_sniffer_client, null)
             webView.webViewClient = WebViewClient()
             webView.webChromeClient = WebChromeClient()
         }

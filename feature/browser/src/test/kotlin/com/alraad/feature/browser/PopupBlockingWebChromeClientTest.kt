@@ -103,7 +103,7 @@ class PopupBlockingWebChromeClientTest {
         val client =
             PopupBlockingWebChromeClient(
                 noopLogger,
-                onShowCustomView = { view, _ -> shown += view },
+                showCustomViewHandler = { view, _ -> shown += view },
             )
         val player = View(ApplicationProvider.getApplicationContext())
         val callback =
@@ -118,7 +118,7 @@ class PopupBlockingWebChromeClientTest {
 
     @Test fun `forwards the page leaving fullscreen to the host`() {
         var hidden = 0
-        val client = PopupBlockingWebChromeClient(noopLogger, onHideCustomView = { hidden += 1 })
+        val client = PopupBlockingWebChromeClient(noopLogger, hideCustomViewHandler = { hidden += 1 })
 
         client.onHideCustomView()
 

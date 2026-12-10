@@ -109,11 +109,9 @@ fun BrowserWebView(
         // observations.
         val attachClients: (android.webkit.WebView) -> Unit = { webView ->
             // Install once per attach cycle: the tag holds the exact client
-            // this WebView already carries. A fresh WebView (no tag) or a
-            // stripped one (tag != current client) gets a new client; an
-            // update while the client is still attached is a no-op.
-            val attached = webView.getTag(R.id.alraad_sniffer_client)
-            if (attached == null || attached !== webView.webViewClient) {
+            // this WebView already carries. detachCallbacks clears the tag.
+            // Do not read WebView.getWebViewClient(), which needs API 26.
+            if (webView.getTag(R.id.alraad_sniffer_client) == null) {
                 webView.webChromeClient =
                     PopupBlockingWebChromeClient(
                         environment.diagnosticsLogger,
@@ -121,13 +119,13 @@ fun BrowserWebView(
                         environment.webViewIntegration::isBlockedNow,
                         // The page's own fullscreen button: the player keeps
                         // running inside the page, only a layer is added.
-                        onShowCustomView = { view, callback ->
+                        showCustomViewHandler = { view, callback ->
                             val host = fullscreenHost
                             if (host == null) runCatching { callback.onCustomViewHidden() } else host.show(view, callback)
                         },
-                        onHideCustomView = { fullscreenHost?.onPageExit() },
+                        hideCustomViewHandler = { fullscreenHost?.onPageExit() },
                     )
-                webView.webViewClient =
+                val client =
                     environment.webViewIntegration.webViewClient(
                         onNavigationRequested = { _, url ->
                             jsBridge.clearPage()
@@ -232,7 +230,8 @@ fun BrowserWebView(
                                 handlers,
                             ),
                     )
-                webView.setTag(R.id.alraad_sniffer_client, webView.webViewClient)
+                webView.webViewClient = client
+                webView.setTag(R.id.alraad_sniffer_client, client)
             }
         }
         AndroidView(

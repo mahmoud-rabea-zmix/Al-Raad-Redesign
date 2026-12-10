@@ -98,8 +98,9 @@ class WebViewFullscreenHostTest {
     }
 
     @Test
-    fun `dispose drops the layer without touching the page or the window`() {
+    fun `dispose restores the window and notifies the player`() {
         val activity = activity()
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         val host = WebViewFullscreenHost(activity)
         val callback = RecordingCallback()
 
@@ -108,7 +109,8 @@ class WebViewFullscreenHostTest {
 
         assertFalse(host.isShowingNow)
         assertEquals(0, contentOf(activity).childCount)
-        assertEquals(0, callback.hidden)
+        assertEquals(1, callback.hidden)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
     }
 
     @Test

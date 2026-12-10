@@ -90,16 +90,8 @@ class WebViewFullscreenHost(
     /** The page left fullscreen by itself; telling it again would re-enter its own exit path. */
     fun onPageExit() = removeLayer(notifyPage = false)
 
-    /** The activity or the browser surface is going away: drop the layer without touching the window. */
-    fun dispose() {
-        layer?.let { frame ->
-            (frame.parent as? ViewGroup)?.removeView(frame)
-            frame.removeAllViews()
-        }
-        layer = null
-        pageCallback = null
-        _isShowing.value = false
-    }
+    /** Leaving the browser must return the window to normal even when the Activity stays. */
+    fun dispose() = hide()
 
     private fun removeLayer(notifyPage: Boolean) {
         val frame = layer ?: return
