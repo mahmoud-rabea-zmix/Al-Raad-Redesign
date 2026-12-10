@@ -1,6 +1,7 @@
 package com.alraad.data.repo
 
 import android.content.Context
+import android.util.Base64
 import com.alraad.core.common.contracts.UserScriptStorage
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -24,14 +25,14 @@ class SharedPreferencesUserScriptStorage
         override fun get(
             scriptId: String,
             key: String,
-        ): String? = prefs.getString(storageKey(scriptId, key), null)
+        ): String? = prefs.getString(storageKey(scriptId, key), null)?.let { String(Base64.decode(it, Base64.NO_WRAP), Charsets.UTF_8) }
 
         override fun set(
             scriptId: String,
             key: String,
             value: String,
         ) {
-            prefs.edit().putString(storageKey(scriptId, key), value).apply()
+            prefs.edit().putString(storageKey(scriptId, key), encode(value)).apply()
         }
 
         override fun remove(
@@ -42,14 +43,14 @@ class SharedPreferencesUserScriptStorage
         }
 
         override fun keys(scriptId: String): List<String> {
-            val prefix = "$scriptId$SEPARATOR"
+            val prefix = prefix(scriptId)
             return prefs.all.keys
                 .filter { it.startsWith(prefix) }
-                .map { it.removePrefix(prefix) }
+                .map { String(Base64.decode(it.removePrefix(prefix), Base64.NO_WRAP), Charsets.UTF_8) }
         }
 
         override fun clear(scriptId: String) {
-            val prefix = "$scriptId$SEPARATOR"
+            val prefix = prefix(scriptId)
             val doomed = prefs.all.keys.filter { it.startsWith(prefix) }
             prefs.edit().also { editor -> doomed.forEach(editor::remove) }.apply()
         }
@@ -57,12 +58,13 @@ class SharedPreferencesUserScriptStorage
         private fun storageKey(
             scriptId: String,
             key: String,
-        ): String = "$scriptId$SEPARATOR$key"
+        ): String = prefix(scriptId) + encode(key)
+
+        private fun prefix(scriptId: String): String = encode(scriptId) + ":"
+
+        private fun encode(value: String): String = Base64.encodeToString(value.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
 
         companion object {
             private const val FILE_NAME = "user_script_storage"
-
-            /** Script ids are UUIDs, so a NUL can never appear in one and cannot collide with a key. */
-            private const val SEPARATOR = "\u0000"
         }
     }

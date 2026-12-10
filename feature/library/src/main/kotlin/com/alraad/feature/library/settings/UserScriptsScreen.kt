@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alraad.core.common.contracts.UserScript
+import com.alraad.core.common.contracts.UserScriptReportStore
 import com.alraad.core.common.contracts.UserScriptRun
 
 /**
@@ -95,6 +96,10 @@ fun UserScriptsScreen(
     } else {
         UserScriptsListScreen(
             scripts = scripts,
+            unattributed =
+                UnattributedScriptResults(runs[UserScriptReportStore.UNATTRIBUTED_ID].orEmpty()) {
+                    viewModel.clearReports(UserScriptReportStore.UNATTRIBUTED_ID)
+                },
             onAdd = {
                 editing = UserScript.new()
                 isNewScript = true
@@ -103,24 +108,38 @@ fun UserScriptsScreen(
                 editing = it
                 isNewScript = false
             },
-            onToggle = { viewModel.toggle(it) },
-            onDuplicate = { viewModel.duplicate(it) },
-            onDelete = { viewModel.delete(it.id) },
+            actions =
+                UserScriptListActions(
+                    onToggle = { viewModel.toggle(it) },
+                    onDuplicate = { viewModel.duplicate(it) },
+                    onDelete = { viewModel.delete(it.id) },
+                ),
             modifier = modifier,
         )
     }
 }
 
+private data class UnattributedScriptResults(
+    val runs: List<UserScriptRun>,
+    val onClear: () -> Unit,
+)
+
+private data class UserScriptListActions(
+    val onToggle: (UserScript) -> Unit,
+    val onDuplicate: (UserScript) -> Unit,
+    val onDelete: (UserScript) -> Unit,
+)
+
 @Composable
 private fun UserScriptsListScreen(
     scripts: List<UserScript>,
+    unattributed: UnattributedScriptResults,
     onAdd: () -> Unit,
     onEdit: (UserScript) -> Unit,
-    onToggle: (UserScript) -> Unit,
-    onDuplicate: (UserScript) -> Unit,
-    onDelete: (UserScript) -> Unit,
+    actions: UserScriptListActions,
     modifier: Modifier = Modifier,
 ) {
+    val clipboard = LocalClipboardManager.current
     val enabledCount = scripts.count { it.enabled }
     Column(modifier = modifier.fillMaxSize().padding(12.dp)) {
         Text("السكربتات", style = MaterialTheme.typography.displayLarge)
@@ -139,13 +158,23 @@ private fun UserScriptsListScreen(
             )
         }
         LazyColumn(modifier = Modifier.weight(1f)) {
+            if (unattributed.runs.isNotEmpty()) {
+                item {
+                    Text("نتائج غير منسوبة لسكربت", style = MaterialTheme.typography.titleMedium)
+                    UserScriptResultsSection(
+                        runs = unattributed.runs,
+                        onCopy = { clipboard.setText(AnnotatedString(it)) },
+                        onClear = unattributed.onClear,
+                    )
+                }
+            }
             items(scripts, key = { it.id }) { script ->
                 UserScriptRow(
                     script = script,
                     onEdit = { onEdit(script) },
-                    onToggle = { onToggle(script) },
-                    onDuplicate = { onDuplicate(script) },
-                    onDelete = { onDelete(script) },
+                    onToggle = { actions.onToggle(script) },
+                    onDuplicate = { actions.onDuplicate(script) },
+                    onDelete = { actions.onDelete(script) },
                 )
             }
         }

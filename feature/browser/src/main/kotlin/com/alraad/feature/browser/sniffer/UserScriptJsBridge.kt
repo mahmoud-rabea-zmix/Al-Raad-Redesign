@@ -29,14 +29,20 @@ class UserScriptJsBridge(
     private val storage: UserScriptStorage,
 ) {
     private val pageToken = AtomicReference<String?>(null)
-    private val scriptIdsByTicket = ConcurrentHashMap<String, String>()
+
+    private data class RunOwner(
+        val scriptId: String,
+        val runId: String?,
+    )
+
+    private val ownersByTicket = ConcurrentHashMap<String, RunOwner>()
 
     /** Binds this page load; returns the token the injected wrappers must pass back, or "" off http(s). */
     fun bindPage(
         pageUrl: String,
         tabId: String,
     ): String {
-        scriptIdsByTicket.clear()
+        ownersByTicket.clear()
         if (!isHttpUrl(pageUrl) || tabId.isBlank()) {
             clearPage()
             return ""
@@ -56,14 +62,13 @@ class UserScriptJsBridge(
     ): String {
         if (pageToken.get() == null) return ""
         val ticket = UUID.randomUUID().toString()
-        scriptIdsByTicket[ticket] = scriptId
-        store.startRun(scriptId, pageUrl)
+        ownersByTicket[ticket] = RunOwner(scriptId, store.startRun(scriptId, pageUrl))
         return ticket
     }
 
     fun clearPage() {
         pageToken.set(null)
-        scriptIdsByTicket.clear()
+        ownersByTicket.clear()
     }
 
     @JavascriptInterface
@@ -72,8 +77,8 @@ class UserScriptJsBridge(
         label: String,
         value: String,
     ) {
-        val scriptId = scriptIdFor(ticket) ?: return
-        store.report(scriptId, label, value)
+        val owner = ownerFor(ticket) ?: return
+        store.report(owner.scriptId, label, value, owner.runId)
     }
 
     @JavascriptInterface
@@ -81,8 +86,8 @@ class UserScriptJsBridge(
         ticket: String,
         line: String,
     ) {
-        val scriptId = scriptIdFor(ticket) ?: return
-        store.report(scriptId, "log", line)
+        val owner = ownerFor(ticket) ?: return
+        store.report(owner.scriptId, "log", line, owner.runId)
     }
 
     @JavascriptInterface
@@ -90,8 +95,8 @@ class UserScriptJsBridge(
         ticket: String,
         message: String,
     ) {
-        val scriptId = scriptIdFor(ticket) ?: return
-        store.error(scriptId, message)
+        val owner = ownerFor(ticket) ?: return
+        store.error(owner.scriptId, message, owner.runId)
     }
 
     @JavascriptInterface
@@ -99,7 +104,7 @@ class UserScriptJsBridge(
         ticket: String,
         key: String,
     ): String? {
-        val scriptId = scriptIdFor(ticket) ?: return null
+        val scriptId = ownersByTicket[ticket]?.scriptId ?: return null
         return storage.get(scriptId, key)
     }
 
@@ -109,7 +114,7 @@ class UserScriptJsBridge(
         key: String,
         value: String,
     ) {
-        val scriptId = scriptIdFor(ticket) ?: return
+        val scriptId = ownersByTicket[ticket]?.scriptId ?: return
         storage.set(scriptId, key, value)
     }
 
@@ -118,13 +123,13 @@ class UserScriptJsBridge(
         ticket: String,
         key: String,
     ) {
-        val scriptId = scriptIdFor(ticket) ?: return
+        val scriptId = ownersByTicket[ticket]?.scriptId ?: return
         storage.remove(scriptId, key)
     }
 
     @JavascriptInterface
     fun storageKeys(ticket: String): String {
-        val scriptId = scriptIdFor(ticket) ?: return "[]"
+        val scriptId = ownersByTicket[ticket]?.scriptId ?: return "[]"
         return JSONArray(storage.keys(scriptId)).toString()
     }
 
@@ -133,11 +138,11 @@ class UserScriptJsBridge(
      * "unattributed" handle: results from code that could not be traced back to
      * one script, shown on their own line and never under a script.
      */
-    private fun scriptIdFor(ticket: String): String? =
+    private fun ownerFor(ticket: String): RunOwner? =
         when {
             pageToken.get() == null -> null
-            ticket.isEmpty() -> UserScriptReportStore.UNATTRIBUTED_ID
-            else -> scriptIdsByTicket[ticket]
+            ticket.isEmpty() -> RunOwner(UserScriptReportStore.UNATTRIBUTED_ID, null)
+            else -> ownersByTicket[ticket]
         }
 
     private fun isHttpUrl(value: String): Boolean = value.startsWith("http://") || value.startsWith("https://")

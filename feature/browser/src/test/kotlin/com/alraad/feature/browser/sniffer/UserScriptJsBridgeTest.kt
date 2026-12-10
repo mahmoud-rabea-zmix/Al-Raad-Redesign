@@ -11,6 +11,24 @@ import org.junit.Test
 
 class UserScriptJsBridgeTest {
     @Test
+    fun `old tab reports stay with their original run`() =
+        runTest {
+            val store = UserScriptReportStore()
+            val storage = FakeUserScriptStorage()
+            val first = UserScriptJsBridge(store, storage)
+            val second = UserScriptJsBridge(store, storage)
+            first.bindPage("https://example.com/first", "tab-1")
+            val firstTicket = first.bindScript("s1", "https://example.com/first")
+            second.bindPage("https://example.com/second", "tab-2")
+            val secondTicket = second.bindScript("s1", "https://example.com/second")
+
+            first.report(firstTicket, "first", "1")
+            second.report(secondTicket, "second", "2")
+
+            assertEquals(listOf(listOf("second"), listOf("first")), store.runsFor("s1").map { it.reports.map { line -> line.label } })
+        }
+
+    @Test
     fun `reports land on the script that owns the ticket`() =
         runTest {
             val store = UserScriptReportStore()

@@ -72,9 +72,11 @@ class UserScriptReportStore {
         scriptId: String,
         label: String,
         value: String,
+        runId: String? = null,
     ) {
         _runs.update { current ->
             val runs = current[scriptId].orEmpty()
+            if (runId != null && runs.none { it.id == runId }) return@update current
             val line = UserScriptReport(label = label, value = value)
             val updated =
                 if (runs.isEmpty()) {
@@ -87,9 +89,13 @@ class UserScriptReportStore {
                         ),
                     )
                 } else {
-                    val newest = runs.first()
-                    val reports = (newest.reports + line).takeLast(MAX_REPORTS_PER_RUN)
-                    listOf(newest.copy(reports = reports)) + runs.drop(1)
+                    runs.mapIndexed { index, run ->
+                        if (run.id == runId || (runId == null && index == 0)) {
+                            run.copy(reports = (run.reports + line).takeLast(MAX_REPORTS_PER_RUN))
+                        } else {
+                            run
+                        }
+                    }
                 }
             current + (scriptId to updated)
         }
@@ -98,9 +104,11 @@ class UserScriptReportStore {
     fun error(
         scriptId: String,
         message: String,
+        runId: String? = null,
     ) {
         _runs.update { current ->
             val runs = current[scriptId].orEmpty()
+            if (runId != null && runs.none { it.id == runId }) return@update current
             val updated =
                 if (runs.isEmpty()) {
                     listOf(
@@ -112,7 +120,9 @@ class UserScriptReportStore {
                         ),
                     )
                 } else {
-                    listOf(runs.first().copy(error = message)) + runs.drop(1)
+                    runs.mapIndexed { index, run ->
+                        if (run.id == runId || (runId == null && index == 0)) run.copy(error = message) else run
+                    }
                 }
             current + (scriptId to updated)
         }

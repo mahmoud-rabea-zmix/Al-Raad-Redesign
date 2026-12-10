@@ -34,8 +34,9 @@ internal object UserScriptApiScript {
             "if(!owner||typeof cb!=='function'){return cb;}" +
             "return function(){var prev=state.current;state.current=owner;" +
             "try{return cb.apply(this,arguments);}finally{state.current=prev;}};}" +
-            "try{W.setTimeout=function(fn,ms){return rawSetTimeout.call(W,wrapCb(fn),ms);};" +
-            "W.setInterval=function(fn,ms){return rawSetInterval.call(W,wrapCb(fn),ms);};" +
+            "function wrapTimer(timer){return function(){var a=Array.prototype.slice.call(arguments);" +
+            "a[0]=wrapCb(a[0]);return timer.apply(W,a);};}" +
+            "try{W.setTimeout=wrapTimer(rawSetTimeout);W.setInterval=wrapTimer(rawSetInterval);" +
             "if(rawRaf){W.requestAnimationFrame=function(fn){return rawRaf.call(W,wrapCb(fn));};}" +
             "if(rawMicro){W.queueMicrotask=function(fn){return rawMicro.call(W,wrapCb(fn));};}" +
             "if(rawAdd){W.EventTarget.prototype.addEventListener=function(t,l,o){return rawAdd.call(this,t,wrapCb(l),o);};}" +
@@ -58,7 +59,7 @@ internal object UserScriptApiScript {
             "api.error=function(m){try{var b=bridge();if(b){b.error(token,String(m));}}catch(e){}return api;};" +
             "api.storage={get:function(k,d){var v=null;try{var b=bridge();" +
             "if(b){v=b.storageGet(token,String(k));}}catch(e){}" +
-            "return (v===null||v===undefined||v==='')?(d===undefined?null:d):v;}," +
+            "return (v===null||v===undefined)?(d===undefined?null:d):v;}," +
             "set:function(k,v){try{var b=bridge();if(b){b.storageSet(token,String(k),String(v));}}catch(e){}return api.storage;}," +
             "remove:function(k){try{var b=bridge();if(b){b.storageRemove(token,String(k));}}catch(e){}return api.storage;}," +
             "keys:function(){var raw='[]';try{var b=bridge();if(b){raw=b.storageKeys(token)||'[]';}}catch(e){}" +
@@ -115,7 +116,7 @@ internal object UserScriptApiScript {
             "return function(){W.removeEventListener('pagehide',cb);};}" +
             "return function(){};};" +
             "return api;}" +
-            "var core={state:state,handle:handle," +
+            "var core={handle:handle," +
             "register:function(id,api){state.handles[id]=api;}," +
             "run:function(id,body){var prev=state.current;state.current=id;" +
             "try{return body();}finally{state.current=prev;}}};" +
@@ -123,7 +124,7 @@ internal object UserScriptApiScript {
             "try{Object.defineProperty(W,'AlRaad',{configurable:true," +
             "get:function(){var id=state.current;var h=id?state.handles[id]:null;" +
             "return h||state.unattributed;},set:function(){}});}catch(e){}" +
-            "W.__alraadCore=core;" +
+            "Object.defineProperty(W,'__alraadCore',{value:Object.freeze(core)});" +
             "})();}"
 
     /** Tampermonkey helpers, backed by this script's own storage instead of the page's. */
