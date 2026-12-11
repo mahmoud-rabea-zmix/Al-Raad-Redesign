@@ -32,7 +32,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.alraad.app.R
+import com.alraad.core.addon.AddonHomeSection
 import com.alraad.core.designsystem.theme.AlRaadColors
+import com.alraad.feature.addons.AddonHomeRows
 import com.alraad.ui.components.AlRaadPrimaryButton
 import com.alraad.ui.components.PosterCard
 import com.alraad.ui.library.LibraryItem
@@ -48,6 +50,9 @@ fun RedesignedHomeScreen(
     onItemClick: (LibraryItem) -> Unit,
     onOpenBrowser: () -> Unit,
     onSearch: () -> Unit,
+    addonSections: List<AddonHomeSection> = emptyList(),
+    addonLoading: Boolean = false,
+    onAddonItemClick: (String, String) -> Unit = { _, _ -> },
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -56,13 +61,27 @@ fun RedesignedHomeScreen(
         // Top bar: logo + search pill
         item { HomeTopBar(onSearch = onSearch) }
 
-        if (items.isEmpty()) {
+        if (items.isEmpty() && addonSections.isEmpty()) {
             item { HomeEmptyState(onOpenBrowser = onOpenBrowser) }
-        } else {
+        } else if (items.isNotEmpty()) {
             // Hero: big featured card (first saved stream)
             item { HomeHeroSection(item = items.first(), onItemClick = onItemClick) }
             // Rail: continue watching
             item { HomeContinueWatchingRail(items = items, onItemClick = onItemClick) }
+        }
+
+        // The rows the enabled add-ons built, under the saved streams.
+        if (addonSections.isNotEmpty()) {
+            item {
+                AddonHomeRows(
+                    sections = addonSections,
+                    onItemClick = { addonId, item -> onAddonItemClick(addonId, item.url) },
+                )
+            }
+        } else if (addonLoading && items.isEmpty()) {
+            item {
+                Text("بنجهّز الإضافات…", color = AlRaadColors.TextSecondary)
+            }
         }
     }
 }

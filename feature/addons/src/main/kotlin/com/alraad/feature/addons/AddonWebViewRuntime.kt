@@ -70,7 +70,7 @@ class AddonWebViewRuntime
                 configure(webView)
                 webView.addJavascriptInterface(bridge, BRIDGE_NAME)
                 webView.loadDataWithBaseURL(BASE_URL, page(code, function, argument), "text/html", "utf-8", null)
-                result(withTimeoutOrNull(RUN_TIMEOUT_MS) { done.await() }, bridge.logs.toList())
+                result(withTimeoutOrNull(RUN_TIMEOUT_MS) { done.await() }, bridge.logs.toList(), function)
             } finally {
                 webView.destroy()
             }
@@ -88,12 +88,19 @@ class AddonWebViewRuntime
         private fun result(
             json: String?,
             logs: List<String>,
+            function: AddonFunction,
         ): AddonRunResult {
             val failure = json?.let { AddonJson.errorMessage(it) }
             return when {
+                // A function the file does not define is not a failure: the add-on simply has no
+                // home rows or no detail page, and the screen leaves that part out.
+                json != null && AddonJson.isMissingFunction(json) -> AddonRunResult.Missing(function)
                 json == null || failure != null ->
                     AddonRunResult.Failure(withLogs(failure ?: "الإضافة مجاوبتش في الوقت المسموح", logs))
-                else -> AddonJson.parseItems(json)?.let { AddonRunResult.Items(it) } ?: AddonRunResult.Payload(json)
+                // Only a search answers with the flat item list; everything else keeps its own shape.
+                function == AddonFunction.SEARCH ->
+                    AddonJson.parseItems(json)?.let { AddonRunResult.Items(it) } ?: AddonRunResult.Payload(json)
+                else -> AddonRunResult.Payload(json)
             }
         }
 
@@ -124,7 +131,7 @@ class AddonWebViewRuntime
             val quoted = AddonJson.quoted(argument)
             val missing = AddonJson.quoted("الإضافة مش عارفة الدالة $name")
             return "(function(){try{var f=$name;var a=$quoted;" +
-                "if(typeof f!=='function'){__alraadDone({error:$missing});return;}" +
+                "if(typeof f!=='function'){__alraadDone({missing:true,error:$missing});return;}" +
                 "Promise.resolve().then(function(){return f(a);}).then(function(r){__alraadDone(r);})" +
                 ".catch(function(e){__alraadDone({error:String(e&&e.message||e)});});}" +
                 "catch(e){__alraadDone({error:String(e&&e.message||e)});}})();"
@@ -133,6 +140,7 @@ class AddonWebViewRuntime
         private fun functionName(function: AddonFunction): String =
             when (function) {
                 AddonFunction.SEARCH -> "search"
+                AddonFunction.HOME -> "home"
                 AddonFunction.DETAIL -> "detail"
                 AddonFunction.STREAMS -> "streams"
             }
@@ -150,7 +158,7 @@ class AddonWebViewRuntime
                   function parse(s){ try { return JSON.parse(s); } catch (e) { return {error: String(e)}; } }
                   function body(r){ if (r && r.error) { throw new Error(r.error); } return (r && r.body) || ''; }
                   var api = {
-                    version: '1.0',
+                    version: '1.1',
                     log: function(){
                       var parts = [];
                       for (var i = 0; i < arguments.length; i++) { parts.push(String(arguments[i])); }

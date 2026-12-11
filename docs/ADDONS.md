@@ -1,7 +1,8 @@
 # الإضافات — دليل الاستخدام والكتابة
 
 قسم «الإضافات» في الرعد بيخليك تضيف مستودعات بنفسك، وتشوف الإضافات اللي جواها،
-تفعّلها أو تقفلها أو تحذفها، وتحدّثها.
+تفعّلها أو تقفلها أو تحذفها، وتحدّثها. الإضافة كمان بتقدر تبني **صفوف في الرئيسية**
+و**صفحة تفاصيل** بزر تشغيل، زي كلاودستريم وستريميو.
 
 الرعد بيقرأ **نفس صيغة مستودعات كلاودستريم**، فمستودع تعرفه هيقرأ زي ما هو،
 بس الإضافة نفسها لازم تكون مكتوبة بصيغة الرعد (JavaScript). ملفات كلاودستريم
@@ -30,8 +31,8 @@
     "url": "https://example.com/tvmaze.js",
     "name": "TVMaze",
     "internalName": "tvmaze",
-    "version": 1,
-    "description": "بحث عن المسلسلات",
+    "version": 2,
+    "description": "صفوف في الرئيسية وصفحة تفاصيل",
     "tvTypes": ["TvSeries"],
     "language": "ar",
     "fileHash": "sha256-<هاش الملف>"
@@ -49,36 +50,51 @@
 ```js
 // ==AlRaadAddon==
 // @name TVMaze
-// @version 1
+// @version 2
 // @hosts api.tvmaze.com
 // @types TvSeries
+// @provides home,detail,streams,search
 // ==/AlRaadAddon==
-
-async function search(query) {
-  const url = 'https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(query);
-  const rows = AlRaadAddon.http.json(url);
-  return rows.map(function (row) {
-    return {
-      title: row.show.name,
-      url: row.show.url,
-      poster: row.show.image && row.show.image.medium,
-      year: (row.show.premiered || '').slice(0, 4)
-    };
-  });
-}
 ```
+
+`@provides` اختياري: بيقول للتطبيق الإضافة فيها إيه، فيتخطى اللي مش موجود من غير
+ما ينده عليه. لو مش موجود، التطبيق بيجرب الدوال لوحده، واللي مش موجود بيتخطاه.
 
 ## 2. واجهة الإضافة
 
+كل الدوال اختيارية. اللي مش موجودة، الجزء اللي بتخدمه في الشاشة بيتشال.
+
+| الدالة | بترجّع إيه |
+| --- | --- |
+| `home()` | `{ rows: [{ title, items: [...] }] }` — صفوف الرئيسية |
+| `detail(url)` | `{ title, poster, description, year, genres, episodes: [...] }` |
+| `streams(url)` | `[{ url, label, quality, format, headers }]` — روابط التشغيل |
+| `search(query)` | لستة عناصر `[{ title, url, poster, year, description }]` |
+
+**العنصر** في أي لستة: `{ title, url, poster, year, description }`. `url` هو اللي
+بيتبعت لـ `detail` و`streams` بعد كده، فخليه معرّف ثابت للعنصر.
+
+**الحلقة**: `{ title, url, season, episode, poster }`. `url` بتاع الحلقة هو اللي
+بيتبعت لـ `streams` لما تدوس عليها.
+
+**رابط التشغيل**: `{ url, label, quality, format, headers }`.
+- `url` لازم يبدأ بـ `http://` أو `https://`؛ أي حاجة تانية بتترفض.
+- `format`: `hls` أو `dash` أو `mp4` أو `webm` أو `mkv`. لو مش مكتوب، التطبيق
+  بيستنتجه من آخر الرابط (`.m3u8` → HLS، `.mpd` → DASH، وهكذا).
+- `headers`: هيدرز تتبعت مع طلب البث نفسه (مثلًا `Referer` أو `User-Agent`)،
+  وبتوصل للمشغّل زي ما هي.
+
+**أدوات جوه الإضافة:**
+
 | العنصر | الاستخدام |
 | --- | --- |
-| `search(query)` | بترجّع لستة عناصر `{title, url, poster, year, description}` |
-| `detail(url)` | تفاصيل عنصر واحد (اختياري) |
-| `streams(url)` | روابط التشغيل (اختياري) |
 | `AlRaadAddon.http.get(url, headers)` | طلب GET من التطبيق نفسه، وبيرجّع نص |
 | `AlRaadAddon.http.json(url, headers)` | نفس الطلب وبيحوّل الناتج JSON |
 | `AlRaadAddon.storage.get/set/remove` | تخزين خاص بالإضافة دي لوحدها |
 | `AlRaadAddon.log(...)` | سطر في سجل التشغيل |
+
+مثال كامل شغال: [`addons/tvmaze.js`](addons/tvmaze.js) — صفوف + تفاصيل + حلقات +
+بث تجريبي. ومثال بحث بكشط صفحة HTML: [`addons/html-scraper.js`](addons/html-scraper.js).
 
 ## 3. الصلاحيات
 
@@ -86,6 +102,7 @@ async function search(query) {
   تاني قبل ما يخرج من الجهاز.
 - `example.com` معناها الموقع ده بس. `*.example.com` معناها الموقع وكل النطاقات
   الفرعية بتاعته.
+- روابط التشغيل نفسها بيتحمّلها المشغّل، مش الإضافة، فمش لازم تدخل في `@hosts`.
 - الإضافة مش بتشوف صفحات المتصفح بتاعتك، ولا التخزين بتاع التطبيق، ولا إضافات
   تانية. كل إضافة بتشتغل في محرك لوحدها، ولو وقعت بتقع لوحدها.
 
@@ -95,10 +112,13 @@ async function search(query) {
   مفيش حاجة بتتكتب.
 - **التحديث:** بيقارن رقم الإصدار في المستودع بالمثبت. الملف الجديد بيتكتب جنب
   القديم، وبعد ما يتحقق بيتنقل مكانه، والقديم بيفضل نسخة للرجوع.
-- **التعطيل:** الإضافة تفضل متثبتة وبتتشال من التشغيل بس.
+- **التعطيل:** الإضافة تفضل متثبتة وبتتشال من التشغيل بس — وصفوفها تختفي من الرئيسية.
 - **الحذف:** الملف + تخزينه + سجله.
 
 ## 5. التجربة
 
 افتح تفاصيل الإضافة، اكتب كلمة بحث، وادوس «جرّب». اللي بترجعه الإضافة بيظهر
 زي ما هو — لو فيه مشكلة في الكود هتشوف رسالتها، ولو رجعت قائمة فاضية هتقولك.
+
+الصفوف بتظهر في **الرئيسية** تحت المحفوظات. تدوس على أي بوستر يفتح صفحة التفاصيل،
+ومنها زر «تشغيل» أو أي حلقة، والبث يفتح في مشغّل الرعد.

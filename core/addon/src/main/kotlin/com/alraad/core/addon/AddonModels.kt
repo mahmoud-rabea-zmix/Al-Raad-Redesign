@@ -47,6 +47,8 @@ data class AddonManifest(
     val version: Int,
     val hosts: List<String>,
     val tvTypes: List<String>,
+    /** The functions the header says it defines, from `@provides`. Empty when it does not say. */
+    val provides: List<String> = emptyList(),
 )
 
 /** One installed add-on, as the app remembers it. */
@@ -87,4 +89,43 @@ data class AddonItem(
     val poster: String? = null,
     val year: String? = null,
     val description: String? = null,
+)
+
+/** One row of the home screen an add-on builds: a title and the items under it. */
+@Serializable
+data class AddonHomeRow(
+    val title: String = "",
+    val items: List<AddonItem> = emptyList(),
+)
+
+/** One episode of a detail page. */
+@Serializable
+data class AddonEpisode(
+    val title: String = "",
+    val url: String = "",
+    val season: Int? = null,
+    val episode: Int? = null,
+    val poster: String? = null,
+)
+
+/** What an add-on's detail page returns: the poster, the description and the episodes. */
+@Serializable
+data class AddonDetail(
+    val title: String = "",
+    val url: String? = null,
+    val poster: String? = null,
+    val description: String? = null,
+    val year: String? = null,
+    val genres: List<String> = emptyList(),
+    val episodes: List<AddonEpisode> = emptyList(),
+)
+
+/** One stream an add-on returns for an episode, with the headers it needs. */
+@Serializable
+data class AddonStreamLink(
+    val url: String = "",
+    val label: String? = null,
+    val quality: String? = null,
+    val format: String? = null,
+    val headers: Map<String, String> = emptyMap(),
 )

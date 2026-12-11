@@ -52,7 +52,13 @@ object AddonManifestParser {
             }
         return if (error == null) {
             AddonManifestResult.Valid(
-                AddonManifest(name = name, version = version, hosts = hosts, tvTypes = splitList(values["types"])),
+                AddonManifest(
+                    name = name,
+                    version = version,
+                    hosts = hosts,
+                    tvTypes = splitList(values["types"]),
+                    provides = splitList(values["provides"]),
+                ),
             )
         } else {
             AddonManifestResult.Invalid(error)

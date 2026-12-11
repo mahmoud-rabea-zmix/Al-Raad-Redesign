@@ -42,6 +42,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.alraad.app.BuildConfig
 import com.alraad.core.designsystem.theme.AlRaadColors
+import com.alraad.feature.addons.AddonBrowseViewModel
 import com.alraad.feature.browser.ui.BrowserScreen
 import com.alraad.feature.browser.ui.BrowserViewModel
 import com.alraad.feature.browser.ui.NetworkScreen
@@ -142,6 +143,7 @@ fun AlRaadNavHost(
             libraryDestination(navController)
             historyBookmarksDestinations(navController)
             playerDestination()
+            addonDetailDestination(navController)
             settingsDestination(navController, isArabic, onToggleLanguage)
         }
     }
@@ -151,7 +153,9 @@ private fun NavGraphBuilder.homeDestination(navController: NavHostController) {
     composable(Routes.HOME) {
         val libraryViewModel: LibraryViewModel = hiltViewModel()
         val playerViewModel: PlayerViewModel = hiltViewModel()
+        val addonBrowseViewModel: AddonBrowseViewModel = hiltViewModel()
         val streams by libraryViewModel.streams.collectAsState()
+        val addonBrowse by addonBrowseViewModel.state.collectAsState()
         RedesignedHomeScreen(
             items =
                 streams.map { saved ->
@@ -174,6 +178,9 @@ private fun NavGraphBuilder.homeDestination(navController: NavHostController) {
             },
             onOpenBrowser = { navController.navigate(Routes.BROWSER) { launchSingleTop = true } },
             onSearch = { navController.navigate(Routes.BROWSER) { launchSingleTop = true } },
+            addonSections = addonBrowse.sections,
+            addonLoading = addonBrowse.loading,
+            onAddonItemClick = { addonId, item -> navController.navigate(Routes.addonDetail(addonId, item.url)) },
         )
     }
 }

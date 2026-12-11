@@ -1,5 +1,11 @@
 package com.alraad.app.navigation
 
+import android.net.Uri
+
+/** The add-on item page's two path arguments. */
+internal const val ADDON_ID_ARG = "addonId"
+internal const val ADDON_ITEM_ARG = "url"
+
 /** Top-level destinations. Real screens land in #7 (browser), #8 (player), #9 (library/settings). */
 object Routes {
     const val HOME = "home"
@@ -13,4 +19,12 @@ object Routes {
     const val USER_SCRIPTS = "user_scripts"
     const val NETWORK = "network"
     const val ADDONS = "addons"
+
+    /** One add-on item: which add-on answered, and the url it gave for the item. */
+    const val ADDON_DETAIL = "addon_detail/{$ADDON_ID_ARG}/{$ADDON_ITEM_ARG}"
+
+    fun addonDetail(
+        addonId: String,
+        url: String,
+    ): String = "addon_detail/${Uri.encode(addonId)}/${Uri.encode(url)}"
 }

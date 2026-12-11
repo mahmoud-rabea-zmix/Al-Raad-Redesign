@@ -3,6 +3,7 @@ package com.alraad.core.addon
 /** Which add-on function a run calls. */
 enum class AddonFunction {
     SEARCH,
+    HOME,
     DETAIL,
     STREAMS,
 }
@@ -15,6 +16,11 @@ sealed interface AddonRunResult {
 
     data class Payload(
         val json: String,
+    ) : AddonRunResult
+
+    /** The add-on file does not define this function, so there is nothing to run. */
+    data class Missing(
+        val function: AddonFunction,
     ) : AddonRunResult
 
     data class Failure(

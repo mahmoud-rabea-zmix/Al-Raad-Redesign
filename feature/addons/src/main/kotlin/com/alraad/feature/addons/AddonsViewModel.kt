@@ -315,6 +315,7 @@ private fun row(
 private fun describe(result: AddonRunResult): String =
     when (result) {
         is AddonRunResult.Failure -> result.message
+        is AddonRunResult.Missing -> "الإضافة مش فيها دالة ${result.function.name.lowercase()}"
         is AddonRunResult.Payload -> result.json
         is AddonRunResult.Items ->
             if (result.items.isEmpty()) {

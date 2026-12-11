@@ -71,4 +71,25 @@ class AddonManifestParserTest {
         assertTrue(result is AddonManifestResult.Valid)
         assertEquals(2, (result as AddonManifestResult.Valid).manifest.version)
     }
+
+    @Test
+    fun `reads the functions the header says it provides`() {
+        val source =
+            """
+            // ==AlRaadAddon==
+            // @name كل حاجة
+            // @version 1
+            // @hosts api.example.com
+            // @provides home,detail,streams,search
+            // ==/AlRaadAddon==
+            """.trimIndent()
+        val manifest = (AddonManifestParser.parse(source) as AddonManifestResult.Valid).manifest
+        assertEquals(listOf("home", "detail", "streams", "search"), manifest.provides)
+    }
+
+    @Test
+    fun `a header without provides says nothing about its functions`() {
+        val manifest = (AddonManifestParser.parse(header) as AddonManifestResult.Valid).manifest
+        assertEquals(emptyList<String>(), manifest.provides)
+    }
 }
