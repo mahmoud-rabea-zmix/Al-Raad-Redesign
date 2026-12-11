@@ -180,7 +180,7 @@ private fun NavGraphBuilder.homeDestination(navController: NavHostController) {
             onSearch = { navController.navigate(Routes.BROWSER) { launchSingleTop = true } },
             addonSections = addonBrowse.sections,
             addonLoading = addonBrowse.loading,
-            onAddonItemClick = { addonId, item -> navController.navigate(Routes.addonDetail(addonId, item.url)) },
+            onAddonItemClick = { addonId, itemUrl -> navController.navigate(Routes.addonDetail(addonId, itemUrl)) },
         )
     }
 }
