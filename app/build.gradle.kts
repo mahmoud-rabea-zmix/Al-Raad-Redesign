@@ -58,6 +58,7 @@ dependencies {
     implementation(projects.data)
     implementation(projects.feature.browser)
     implementation(projects.feature.library)
+    implementation(projects.feature.addons)
     implementation(projects.feature.player)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

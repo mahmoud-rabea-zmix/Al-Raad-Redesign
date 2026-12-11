@@ -1,0 +1,243 @@
+package com.alraad.feature.addons
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import com.alraad.core.addon.AddonFunction
+import com.alraad.core.addon.AddonHttp
+import com.alraad.core.addon.AddonInstaller
+import com.alraad.core.addon.AddonJson
+import com.alraad.core.addon.AddonKeyValueStore
+import com.alraad.core.addon.AddonPermissions
+import com.alraad.core.addon.AddonRunResult
+import com.alraad.core.addon.AddonRuntime
+import com.alraad.core.addon.InstalledAddon
+import com.alraad.core.addon.ScopedAddonStorage
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Runs an add-on's JavaScript in a hidden WebView, off the user's screen.
+ *
+ * The page holds nothing but the add-on and a small bridge: `http` (which the app performs after
+ * checking the add-on's declared hosts), its own storage, `log`, and the result callback. The
+ * add-on cannot see the user's pages, tabs or the browser's own bridge, and it never runs inside
+ * a page the user is browsing.
+ */
+@Singleton
+class AddonWebViewRuntime
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+        private val http: AddonHttp,
+        private val installer: AddonInstaller,
+        private val storage: AddonKeyValueStore,
+    ) : AddonRuntime {
+        override suspend fun run(
+            addon: InstalledAddon,
+            function: AddonFunction,
+            argument: String,
+        ): AddonRunResult {
+            val code = withContext(Dispatchers.IO) { installer.read(addon.id) }
+            if (code == null) return AddonRunResult.Failure("ملف الإضافة مش موجود على الجهاز")
+            return withContext(Dispatchers.Main) { execute(addon, code, function, argument) }
+        }
+
+        @SuppressLint("SetJavaScriptEnabled")
+        private suspend fun execute(
+            addon: InstalledAddon,
+            code: String,
+            function: AddonFunction,
+            argument: String,
+        ): AddonRunResult {
+            val done = CompletableDeferred<String?>()
+            val bridge =
+                AddonBridge(
+                    permissions = AddonPermissions.of(addon.hosts),
+                    storage = ScopedAddonStorage(storage, addon.id),
+                    http = http,
+                    done = done,
+                )
+            val webView = WebView(context)
+            return try {
+                configure(webView)
+                webView.addJavascriptInterface(bridge, BRIDGE_NAME)
+                webView.loadDataWithBaseURL(BASE_URL, page(code, function, argument), "text/html", "utf-8", null)
+                result(withTimeoutOrNull(RUN_TIMEOUT_MS) { done.await() }, bridge.logs.toList())
+            } finally {
+                webView.destroy()
+            }
+        }
+
+        @SuppressLint("SetJavaScriptEnabled")
+        private fun configure(webView: WebView) {
+            webView.settings.javaScriptEnabled = true
+            webView.settings.allowFileAccess = false
+            webView.settings.allowContentAccess = false
+            webView.settings.javaScriptCanOpenWindowsAutomatically = false
+            webView.settings.domStorageEnabled = false
+        }
+
+        private fun result(
+            json: String?,
+            logs: List<String>,
+        ): AddonRunResult {
+            val failure = json?.let { AddonJson.errorMessage(it) }
+            return when {
+                json == null || failure != null ->
+                    AddonRunResult.Failure(withLogs(failure ?: "الإضافة مجاوبتش في الوقت المسموح", logs))
+                else -> AddonJson.parseItems(json)?.let { AddonRunResult.Items(it) } ?: AddonRunResult.Payload(json)
+            }
+        }
+
+        private fun withLogs(
+            message: String,
+            logs: List<String>,
+        ): String = if (logs.isEmpty()) message else message + "\n" + logs.takeLast(LOG_LINES).joinToString("\n")
+
+        private fun page(
+            code: String,
+            function: AddonFunction,
+            argument: String,
+        ): String {
+            val name = functionName(function)
+            return buildString {
+                append("<!doctype html><html><head><meta charset=\"utf-8\"></head><body>")
+                append("<script>").append(SHIM).append("</script>")
+                append("<script>").append(code).append("</script>")
+                append("<script>").append(runner(name, argument)).append("</script>")
+                append("</body></html>")
+            }
+        }
+
+        private fun runner(
+            name: String,
+            argument: String,
+        ): String {
+            val quoted = AddonJson.quoted(argument)
+            val missing = AddonJson.quoted("الإضافة مش عارفة الدالة $name")
+            return "(function(){try{var f=$name;var a=$quoted;" +
+                "if(typeof f!=='function'){__alraadDone({error:$missing});return;}" +
+                "Promise.resolve().then(function(){return f(a);}).then(function(r){__alraadDone(r);})" +
+                ".catch(function(e){__alraadDone({error:String(e&&e.message||e)});});}" +
+                "catch(e){__alraadDone({error:String(e&&e.message||e)});}})();"
+        }
+
+        private fun functionName(function: AddonFunction): String =
+            when (function) {
+                AddonFunction.SEARCH -> "search"
+                AddonFunction.DETAIL -> "detail"
+                AddonFunction.STREAMS -> "streams"
+            }
+
+        private companion object {
+            const val BRIDGE_NAME: String = "AlRaadAddonBridge"
+            const val BASE_URL: String = "https://addon.local/"
+            const val RUN_TIMEOUT_MS: Long = 30_000L
+            const val LOG_LINES: Int = 5
+
+            val SHIM: String =
+                """
+                (function(){
+                  var B = window.AlRaadAddonBridge;
+                  function parse(s){ try { return JSON.parse(s); } catch (e) { return {error: String(e)}; } }
+                  function body(r){ if (r && r.error) { throw new Error(r.error); } return (r && r.body) || ''; }
+                  var api = {
+                    version: '1.0',
+                    log: function(){
+                      var parts = [];
+                      for (var i = 0; i < arguments.length; i++) { parts.push(String(arguments[i])); }
+                      try { B.log(parts.join(' ')); } catch (e) {}
+                    },
+                    storage: {
+                      get: function(key, fallback){
+                        var v = B.storageGet(String(key));
+                        return (v === null || v === undefined) ? (fallback === undefined ? null : fallback) : v;
+                      },
+                      set: function(key, value){ B.storageSet(String(key), String(value)); },
+                      remove: function(key){ B.storageRemove(String(key)); }
+                    },
+                    http: {
+                      get: function(url, headers){ return body(parse(B.httpGet(String(url), JSON.stringify(headers || {})))); },
+                      json: function(url, headers){ return JSON.parse(api.http.get(url, headers)); }
+                    }
+                  };
+                  window.AlRaadAddon = api;
+                  window.__alraadDone = function(value){
+                    try { B.done(JSON.stringify(value)); } catch (e) { B.done(JSON.stringify({error: String(e)})); }
+                  };
+                })();
+                """.trimIndent()
+        }
+    }
+
+/** The JavaScript side of one run: every call here is scoped to this add-on only. */
+private class AddonBridge(
+    private val permissions: AddonPermissions,
+    private val storage: ScopedAddonStorage,
+    private val http: AddonHttp,
+    private val done: CompletableDeferred<String?>,
+) {
+    private val lines = mutableListOf<String>()
+
+    val logs: List<String>
+        get() = synchronized(lines) { lines.toList() }
+
+    @JavascriptInterface
+    fun log(line: String) {
+        synchronized(lines) {
+            lines.add(line)
+            if (lines.size > MAX_LOGS) lines.removeAt(0)
+        }
+    }
+
+    @JavascriptInterface
+    fun storageGet(key: String): String? = storage.get(key)
+
+    @JavascriptInterface
+    fun storageSet(
+        key: String,
+        value: String,
+    ) {
+        storage.set(key, value)
+    }
+
+    @JavascriptInterface
+    fun storageRemove(key: String) {
+        storage.remove(key)
+    }
+
+    @JavascriptInterface
+    fun httpGet(
+        url: String,
+        headersJson: String,
+    ): String {
+        if (!permissions.allows(url)) return errorJson("الطلب مرفوض: $url مش من المواقع اللي الإضافة أعلنتها")
+        val headers = AddonJson.parseHeaders(headersJson)
+        return runCatching { runBlocking { http.get(url, headers) } }
+            .fold(
+                onSuccess = { response -> if (response.ok) bodyJson(response.text()) else errorJson("الموقع رجّع ${response.status}") },
+                onFailure = { error -> errorJson(error.message ?: "فشل الطلب") },
+            )
+    }
+
+    @JavascriptInterface
+    fun done(json: String?) {
+        done.complete(json)
+    }
+
+    private fun bodyJson(text: String): String = "{\"body\":" + AddonJson.quoted(text) + "}"
+
+    private fun errorJson(message: String): String = "{\"error\":" + AddonJson.quoted(message) + "}"
+
+    private companion object {
+        const val MAX_LOGS: Int = 20
+    }
+}

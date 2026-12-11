@@ -42,6 +42,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.alraad.app.BuildConfig
 import com.alraad.core.designsystem.theme.AlRaadColors
+import com.alraad.feature.addons.AddonsActions
+import com.alraad.feature.addons.AddonsScreen
+import com.alraad.feature.addons.AddonsViewModel
 import com.alraad.feature.browser.ui.BrowserScreen
 import com.alraad.feature.browser.ui.BrowserViewModel
 import com.alraad.feature.browser.ui.NetworkScreen
@@ -366,6 +369,24 @@ private fun NavGraphBuilder.settingsDestination(
     composable(Routes.NETWORK) {
         NetworkScreen(viewModel = hiltViewModel<NetworkViewModel>())
     }
+    composable(Routes.ADDONS) {
+        val addonsViewModel: AddonsViewModel = hiltViewModel()
+        val addonsState by addonsViewModel.state.collectAsState()
+        AddonsScreen(
+            state = addonsState,
+            actions =
+                AddonsActions(
+                    addRepository = addonsViewModel::addRepository,
+                    refresh = addonsViewModel::refresh,
+                    install = { row -> addonsViewModel.install(row.entry, row.repositoryUrl) },
+                    update = addonsViewModel::update,
+                    toggle = addonsViewModel::toggle,
+                    deleteAddon = addonsViewModel::deleteAddon,
+                    deleteRepository = { section -> addonsViewModel.deleteRepository(section.record) },
+                    testRun = addonsViewModel::testRun,
+                ),
+        )
+    }
 }
 
 @Composable
@@ -392,6 +413,7 @@ private fun SettingsDestinationContent(
         onToggleLanguage = onToggleLanguage,
         onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
         onOpenUserScripts = { navController.navigate(Routes.USER_SCRIPTS) },
+        onOpenAddons = { navController.navigate(Routes.ADDONS) },
         onOpenNetwork = { navController.navigate(Routes.NETWORK) },
         onToggleAdBlock = { on -> settingsViewModel.update { it.copy(adBlockEnabled = on) } },
         onToggleJavaScript = { on -> settingsViewModel.update { it.copy(javaScriptEnabled = on) } },

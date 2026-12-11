@@ -32,6 +32,7 @@ android {
 
 dependencies {
     api(projects.core.common)
+    api(projects.core.addon)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.room.runtime)

@@ -1,0 +1,72 @@
+package com.alraad.core.addon
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AddonManifestParserTest {
+    private val header =
+        """
+        // ==AlRaadAddon==
+        // @name مثال عربي
+        // @version 3
+        // @hosts example.com, *.cdn.example.com
+        // @types Movie,TvSeries
+        // ==/AlRaadAddon==
+        """.trimIndent()
+
+    @Test
+    fun `reads a complete header`() {
+        val result = AddonManifestParser.parse("$header\n\nfunction search(q) { return []; }")
+        assertTrue(result is AddonManifestResult.Valid)
+        val manifest = (result as AddonManifestResult.Valid).manifest
+        assertEquals("مثال عربي", manifest.name)
+        assertEquals(3, manifest.version)
+        assertEquals(listOf("example.com", "*.cdn.example.com"), manifest.hosts)
+        assertEquals(listOf("movie", "tvseries"), manifest.tvTypes)
+    }
+
+    @Test
+    fun `rejects a file with no header`() {
+        val result = AddonManifestParser.parse("function search(q) { return []; }")
+        assertEquals(AddonManifestResult.Invalid(AddonManifestError.NO_HEADER), result)
+    }
+
+    @Test
+    fun `rejects a header without a name`() {
+        val source = header.replace("// @name مثال عربي", "// @version 1")
+        assertEquals(AddonManifestResult.Invalid(AddonManifestError.NO_NAME), AddonManifestParser.parse(source))
+    }
+
+    @Test
+    fun `rejects a version that is not a positive number`() {
+        assertEquals(
+            AddonManifestResult.Invalid(AddonManifestError.BAD_VERSION),
+            AddonManifestParser.parse(header.replace("// @version 3", "// @version نسخة")),
+        )
+        assertEquals(
+            AddonManifestResult.Invalid(AddonManifestError.BAD_VERSION),
+            AddonManifestParser.parse(header.replace("// @version 3", "// @version 0")),
+        )
+    }
+
+    @Test
+    fun `rejects a header without hosts`() {
+        assertEquals(
+            AddonManifestResult.Invalid(AddonManifestError.NO_HOSTS),
+            AddonManifestParser.parse(header.replace("// @hosts example.com, *.cdn.example.com", "// @hosts")),
+        )
+    }
+
+    @Test
+    fun `ignores a header that never closes`() {
+        val source =
+            """
+            // ==AlRaadAddon==
+            // @name بلا إغلاق
+            // @version 1
+            """.trimIndent()
+        val result = AddonManifestParser.parse(source)
+        assertTrue(result is AddonManifestResult.Valid)
+    }
+}

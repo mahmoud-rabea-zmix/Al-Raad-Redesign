@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
@@ -56,6 +57,7 @@ fun RedesignedSettingsScreen(
     onToggleLanguage: (Boolean) -> Unit,
     onOpenDiagnostics: () -> Unit,
     onOpenUserScripts: () -> Unit = {},
+    onOpenAddons: () -> Unit = {},
     onOpenNetwork: () -> Unit = {},
     onToggleAdBlock: (Boolean) -> Unit = {},
     onToggleJavaScript: (Boolean) -> Unit = {},
@@ -84,6 +86,7 @@ fun RedesignedSettingsScreen(
                 onSelectUserAgent = onSelectUserAgent,
                 onClearCache = onClearCache,
                 onOpenUserScripts = onOpenUserScripts,
+                onOpenAddons = onOpenAddons,
             )
         }
         item { SettingsSupportSection(state = state, onOpenDiagnostics = onOpenDiagnostics, onOpenNetwork = onOpenNetwork) }
@@ -176,6 +179,7 @@ private fun SettingsBrowserSection(
     onSelectUserAgent: (String) -> Unit,
     onClearCache: () -> Unit,
     onOpenUserScripts: () -> Unit,
+    onOpenAddons: () -> Unit,
 ) {
     var userAgentDialogOpen by remember { mutableStateOf(false) }
     var clearCacheDialogOpen by remember { mutableStateOf(false) }
@@ -213,6 +217,12 @@ private fun SettingsBrowserSection(
             title = "السكربتات",
             subtitle = "كود يتنفذ على المواقع اللي تختارها",
             onClick = onOpenUserScripts,
+        )
+        SettingsRow(
+            icon = Icons.Default.Add,
+            title = "الإضافات",
+            subtitle = "مستودعات إضافات تضيفها بنفسك",
+            onClick = onOpenAddons,
         )
     }
     if (userAgentDialogOpen) {

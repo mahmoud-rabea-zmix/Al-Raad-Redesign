@@ -12,4 +12,5 @@ object Routes {
     const val DIAGNOSTICS = "diagnostics"
     const val USER_SCRIPTS = "user_scripts"
     const val NETWORK = "network"
+    const val ADDONS = "addons"
 }
