@@ -39,6 +39,8 @@ fun detailStateOf(
         return AddonDetailState(
             loading = false,
             addonName = addonName,
+            // The header still has to say what was opened, so the item's own url stands in.
+            title = url,
             message = "الإضافة مردّتش تفاصيل للعنصر ده",
         )
     }

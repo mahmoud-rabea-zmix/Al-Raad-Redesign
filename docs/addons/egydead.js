@@ -128,8 +128,10 @@ function detail(url) {
 }
 
 // سلسلة الاستخراج: صفحة المشاهدة ← السيرفرات ← صفحة السيرفر ← رابط التشغيل.
+// صفحة المشاهدة بتفتح بـ POST زي ما الإضافة الأصلية بتعمل.
 function watchPage(url) {
-  var page = html(url + (url.indexOf('?') >= 0 ? '&' : '?') + 'view=watch');
+  var watchUrl = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'view=watch';
+  var page = AlRaadAddon.http.post(watchUrl, 'View=1', HEADERS);
   var servers = [];
   var pattern = /<li[^>]*>([\s\S]{0,400}?)<\/li>/gi;
   var match = pattern.exec(page);

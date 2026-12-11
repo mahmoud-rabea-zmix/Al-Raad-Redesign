@@ -51,25 +51,44 @@ class AddonHttp(
         url: String,
         headers: Map<String, String> = emptyMap(),
         useCookies: Boolean = true,
-    ): AddonHttpResponse = withContext(Dispatchers.IO) { request(url, headers, useCookies) }
+    ): AddonHttpResponse = withContext(Dispatchers.IO) { request("GET", url, null, headers, useCookies) }
+
+    /** A form POST, which is how several real sites open their player or their server list. */
+    suspend fun post(
+        url: String,
+        body: String,
+        headers: Map<String, String> = emptyMap(),
+        useCookies: Boolean = true,
+    ): AddonHttpResponse = withContext(Dispatchers.IO) { request("POST", url, body, headers, useCookies) }
 
     private fun request(
+        method: String,
         url: String,
+        body: String?,
         headers: Map<String, String>,
         useCookies: Boolean,
     ): AddonHttpResponse {
         val jar = cookieJar?.takeIf { useCookies }
         val connection =
             (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
+                requestMethod = method
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", USER_AGENT)
                 headers.forEach { (key, value) -> setRequestProperty(key, value) }
                 jar?.let { cookieHeader(it, url) }?.let { setRequestProperty("Cookie", it) }
+                if (body != null) {
+                    doOutput = true
+                    if (getRequestProperty("Content-Type") == null) {
+                        setRequestProperty("Content-Type", FORM_CONTENT_TYPE)
+                    }
+                }
             }
         return try {
+            if (body != null) {
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.use { readLimited(it) } ?: ByteArray(0)
@@ -113,6 +132,8 @@ class AddonHttp(
     }
 
     companion object {
+        const val FORM_CONTENT_TYPE: String = "application/x-www-form-urlencoded; charset=UTF-8"
+
         const val USER_AGENT: String =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/120.0 Mobile Safari/537.36 AlRaad"

@@ -89,7 +89,8 @@
 | العنصر | الاستخدام |
 | --- | --- |
 | `AlRaadAddon.http.get(url, headers)` | طلب GET من التطبيق نفسه، وبيرجّع نص |
-| `AlRaadAddon.http.json(url, headers)` | نفس الطلب وبيحوّل الناتج JSON |
+| `AlRaadAddon.http.post(url, data, headers)` | طلب POST بصيغة نموذج، وبيرجّع نص |
+| `AlRaadAddon.http.json(url, headers)` | طلب GET وبيحوّل الناتج JSON |
 | `AlRaadAddon.storage.get/set/remove` | تخزين خاص بالإضافة دي لوحدها |
 | `AlRaadAddon.log(...)` | سطر في سجل التشغيل |
 

@@ -178,6 +178,7 @@ class AddonWebViewRuntime
                     },
                     http: {
                       get: function(url, headers){ return body(parse(B.httpGet(String(url), JSON.stringify(headers || {})))); },
+                      post: function(url, data, headers){ return body(parse(B.httpPost(String(url), String(data || ''), JSON.stringify(headers || {})))); },
                       json: function(url, headers){ return JSON.parse(api.http.get(url, headers)); }
                     }
                   };
@@ -191,6 +192,7 @@ class AddonWebViewRuntime
     }
 
 /** The JavaScript side of one run: every call here is scoped to this add-on only. */
+@Suppress("TooManyFunctions")
 private class AddonBridge(
     private val permissions: AddonPermissions,
     private val storage: ScopedAddonStorage,
@@ -238,17 +240,30 @@ private class AddonBridge(
         return if (first == null) errorJson("فشل الطلب") else answer(url, headers, first)
     }
 
+    @JavascriptInterface
+    fun httpPost(
+        url: String,
+        body: String,
+        headersJson: String,
+    ): String {
+        if (!permissions.allows(url)) return errorJson("الطلب مرفوض: $url مش من المواقع اللي الإضافة أعلنتها")
+        val headers = AddonJson.parseHeaders(headersJson)
+        val first = runCatching { runBlocking { http.post(url, body, headers) } }.getOrNull()
+        return if (first == null) errorJson("فشل الطلب") else answer(url, headers, first, body)
+    }
+
     private fun answer(
         url: String,
         headers: Map<String, String>,
         first: AddonHttpResponse,
+        body: String? = null,
     ): String {
         // A challenge page is the site asking for a browser, not an answer. It is cleared once in a
         // hidden WebView, which leaves its cookie in the shared jar, and the request is tried again.
         val response =
             if (first.challenged) {
                 val cleared = runCatching { runBlocking { challengeSolver.solve(url) } }.getOrDefault(false)
-                if (cleared) fetch(url, headers) ?: first else first
+                if (cleared) fetch(url, headers, body) ?: first else first
             } else {
                 first
             }
@@ -262,7 +277,11 @@ private class AddonBridge(
     private fun fetch(
         url: String,
         headers: Map<String, String>,
-    ): AddonHttpResponse? = runCatching { runBlocking { http.get(url, headers) } }.getOrNull()
+        body: String? = null,
+    ): AddonHttpResponse? =
+        runCatching {
+            runBlocking { if (body == null) http.get(url, headers) else http.post(url, body, headers) }
+        }.getOrNull()
 
     @JavascriptInterface
     fun done(json: String?) {
