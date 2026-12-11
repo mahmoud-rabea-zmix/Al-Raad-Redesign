@@ -165,7 +165,8 @@ object AddonJson {
         when (element) {
             is JsonObject -> streamOfObject(element)
             is JsonPrimitive ->
-                element.contentOrNull
+                element
+                    .valueOrNull()
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() }
                     ?.let { AddonStreamLink(url = it) }
@@ -183,28 +184,31 @@ object AddonJson {
             )
         }
 
+    /** A primitive's text, with JSON null read as "not there". */
+    private fun JsonPrimitive.valueOrNull(): String? = if (this is JsonNull) null else content
+
     private fun JsonObject.text(keys: List<String>): String? =
         keys
             .asSequence()
-            .mapNotNull { key -> (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull }
+            .mapNotNull { key -> (this[key] as? JsonPrimitive)?.valueOrNull() }
             .firstOrNull { it.isNotBlank() }
 
     private fun JsonObject.number(keys: List<String>): Int? =
-        keys.asSequence().mapNotNull { key -> (this[key] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() }.firstOrNull()
+        keys.asSequence().mapNotNull { key -> (this[key] as? JsonPrimitive)?.valueOrNull()?.toIntOrNull() }.firstOrNull()
 
     private fun JsonObject.array(keys: List<String>): JsonArray? =
         keys.asSequence().mapNotNull { key -> this[key] as? JsonArray }.firstOrNull()
 
     private fun JsonObject.strings(key: String): List<String> =
         (this[key] as? JsonArray)
-            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            ?.mapNotNull { (it as? JsonPrimitive)?.valueOrNull() }
             ?.filter { it.isNotBlank() }
             .orEmpty()
 
     private fun JsonObject.headers(): Map<String, String> {
         val map = this["headers"] as? JsonObject ?: return emptyMap()
         return map
-            .mapNotNull { (key, value) -> ((value as? JsonPrimitive)?.contentOrNull)?.let { key to it } }
+            .mapNotNull { (key, value) -> ((value as? JsonPrimitive)?.valueOrNull())?.let { key to it } }
             .toMap()
     }
 
