@@ -47,10 +47,11 @@ class DiagnosticsActionsNavigationTest {
     private val context: Context get() = instrumentation.targetContext
     private val logger: DiagnosticsLogger
         get() =
-            EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                DiagnosticsLoggerTestEntryPoint::class.java,
-            ).diagnosticsLogger()
+            EntryPointAccessors
+                .fromApplication(
+                    context.applicationContext,
+                    DiagnosticsLoggerTestEntryPoint::class.java,
+                ).diagnosticsLogger()
 
     @Test
     fun emptyDiagnosticsActionsShowVisibleFeedback() {
@@ -194,7 +195,11 @@ class DiagnosticsActionsNavigationTest {
         var value: String? = null
         instrumentation.runOnMainSync {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            value = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
+            value =
+                clipboard.primaryClip
+                    ?.getItemAt(0)
+                    ?.text
+                    ?.toString()
         }
         return value
     }

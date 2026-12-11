@@ -70,10 +70,11 @@ class AppScenarioTest {
     fun resetTabManager() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val tabManager =
-            EntryPointAccessors.fromApplication(
-                instrumentation.targetContext.applicationContext,
-                TabManagerTestEntryPoint::class.java,
-            ).tabManager()
+            EntryPointAccessors
+                .fromApplication(
+                    instrumentation.targetContext.applicationContext,
+                    TabManagerTestEntryPoint::class.java,
+                ).tabManager()
         // reset() destroys pooled WebViews, which must happen on the main thread.
         instrumentation.runOnMainSync { tabManager.reset() }
     }

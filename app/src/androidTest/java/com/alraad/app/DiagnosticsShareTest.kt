@@ -44,7 +44,11 @@ class DiagnosticsShareTest {
         instrumentation.runOnMainSync {
             copied = copyDiagnostics(context, log)
             val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clip = manager.primaryClip?.getItemAt(0)?.text?.toString()
+            clip =
+                manager.primaryClip
+                    ?.getItemAt(0)
+                    ?.text
+                    ?.toString()
         }
         assertEquals(CopyResult.COPIED, copied)
         assertEquals(log, clip)
@@ -58,7 +62,11 @@ class DiagnosticsShareTest {
             val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             manager.setPrimaryClip(ClipData.newPlainText("sentinel", "keep-existing-clip"))
             copied = copyDiagnostics(context, "  ")
-            clipboardText = manager.primaryClip?.getItemAt(0)?.text?.toString()
+            clipboardText =
+                manager.primaryClip
+                    ?.getItemAt(0)
+                    ?.text
+                    ?.toString()
         }
         assertEquals(CopyResult.EMPTY, copied)
         assertEquals("keep-existing-clip", clipboardText)

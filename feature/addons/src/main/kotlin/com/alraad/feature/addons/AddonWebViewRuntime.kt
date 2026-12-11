@@ -4,8 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import com.alraad.core.addon.AddonChallengeSolver
 import com.alraad.core.addon.AddonFunction
 import com.alraad.core.addon.AddonHttp
+import com.alraad.core.addon.AddonHttpResponse
 import com.alraad.core.addon.AddonInstaller
 import com.alraad.core.addon.AddonJson
 import com.alraad.core.addon.AddonKeyValueStore
@@ -39,6 +41,7 @@ class AddonWebViewRuntime
         private val http: AddonHttp,
         private val installer: AddonInstaller,
         private val storage: AddonKeyValueStore,
+        private val challengeSolver: AddonChallengeSolver,
     ) : AddonRuntime {
         override suspend fun run(
             addon: InstalledAddon,
@@ -64,6 +67,7 @@ class AddonWebViewRuntime
                     storage = ScopedAddonStorage(storage, addon.id),
                     http = http,
                     done = done,
+                    challengeSolver = challengeSolver,
                 )
             val webView = WebView(context)
             return try {
@@ -192,6 +196,7 @@ private class AddonBridge(
     private val storage: ScopedAddonStorage,
     private val http: AddonHttp,
     private val done: CompletableDeferred<String?>,
+    private val challengeSolver: AddonChallengeSolver,
 ) {
     private val lines = mutableListOf<String>()
 
@@ -229,12 +234,35 @@ private class AddonBridge(
     ): String {
         if (!permissions.allows(url)) return errorJson("الطلب مرفوض: $url مش من المواقع اللي الإضافة أعلنتها")
         val headers = AddonJson.parseHeaders(headersJson)
-        return runCatching { runBlocking { http.get(url, headers) } }
-            .fold(
-                onSuccess = { response -> if (response.ok) bodyJson(response.text()) else errorJson("الموقع رجّع ${response.status}") },
-                onFailure = { error -> errorJson(error.message ?: "فشل الطلب") },
-            )
+        val first = fetch(url, headers)
+        return if (first == null) errorJson("فشل الطلب") else answer(url, headers, first)
     }
+
+    private fun answer(
+        url: String,
+        headers: Map<String, String>,
+        first: AddonHttpResponse,
+    ): String {
+        // A challenge page is the site asking for a browser, not an answer. It is cleared once in a
+        // hidden WebView, which leaves its cookie in the shared jar, and the request is tried again.
+        val response =
+            if (first.challenged) {
+                val cleared = runCatching { runBlocking { challengeSolver.solve(url) } }.getOrDefault(false)
+                if (cleared) fetch(url, headers) ?: first else first
+            } else {
+                first
+            }
+        return when {
+            response.ok -> bodyJson(response.text())
+            response.challenged -> errorJson("الموقع رفض الطلب بتحدي متصفح، والتحدي مش انحل")
+            else -> errorJson("الموقع رجّع ${response.status}")
+        }
+    }
+
+    private fun fetch(
+        url: String,
+        headers: Map<String, String>,
+    ): AddonHttpResponse? = runCatching { runBlocking { http.get(url, headers) } }.getOrNull()
 
     @JavascriptInterface
     fun done(json: String?) {

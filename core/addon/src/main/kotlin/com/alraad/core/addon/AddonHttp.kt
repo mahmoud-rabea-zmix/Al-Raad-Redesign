@@ -13,6 +13,8 @@ data class AddonHttpResponse(
     val status: Int,
     val bytes: ByteArray,
     val contentType: String?,
+    /** True when the site answered with a browser challenge instead of its content. */
+    val challenged: Boolean = false,
 ) {
     val ok: Boolean get() = status in 200..299
 
@@ -36,20 +38,27 @@ data class AddonHttpResponse(
 /**
  * The app's own HTTP client for repositories and add-ons. Kept on `HttpURLConnection` so no new
  * dependency is added; every add-on request goes through the same size and time limits.
+ *
+ * With a [cookieJar] it sends the cookies the jar holds for the URL and keeps whatever the site sets,
+ * which is what lets an add-on read a site whose session lives in the app's browser.
  */
 class AddonHttp(
     private val timeoutMs: Int = 20_000,
     private val maxBytes: Int = 8 * 1024 * 1024,
+    private val cookieJar: AddonCookieJar? = null,
 ) {
     suspend fun get(
         url: String,
         headers: Map<String, String> = emptyMap(),
-    ): AddonHttpResponse = withContext(Dispatchers.IO) { request(url, headers) }
+        useCookies: Boolean = true,
+    ): AddonHttpResponse = withContext(Dispatchers.IO) { request(url, headers, useCookies) }
 
     private fun request(
         url: String,
         headers: Map<String, String>,
+        useCookies: Boolean,
     ): AddonHttpResponse {
+        val jar = cookieJar?.takeIf { useCookies }
         val connection =
             (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -58,16 +67,35 @@ class AddonHttp(
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", USER_AGENT)
                 headers.forEach { (key, value) -> setRequestProperty(key, value) }
+                jar?.let { cookieHeader(it, url) }?.let { setRequestProperty("Cookie", it) }
             }
         return try {
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.use { readLimited(it) } ?: ByteArray(0)
-            AddonHttpResponse(status, body, connection.contentType)
+            val fields = connection.headerFields.orEmpty()
+            jar?.let { fields.setCookies()?.let { values -> it.store(url, values) } }
+            AddonHttpResponse(
+                status = status,
+                bytes = body,
+                contentType = connection.contentType,
+                challenged = AddonChallenges.isChallenge(status, fields, body.toString(Charsets.UTF_8)),
+            )
         } finally {
             connection.disconnect()
         }
     }
+
+    private fun cookieHeader(
+        jar: AddonCookieJar,
+        url: String,
+    ): String? = AddonCookies.headerValue(jar.cookiesFor(url)).takeIf { it.isNotEmpty() }
+
+    private fun Map<String, List<String>>.setCookies(): List<String>? =
+        entries
+            .filter { (name, _) -> name.equals("Set-Cookie", ignoreCase = true) }
+            .flatMap { (_, values) -> values }
+            .takeIf { it.isNotEmpty() }
 
     private fun readLimited(stream: InputStream): ByteArray {
         val output = ByteArrayOutputStream()

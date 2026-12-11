@@ -3,7 +3,6 @@ package com.alraad.data.di
 import android.content.Context
 import androidx.room.Room
 import com.alraad.core.addon.AddonFileSystem
-import com.alraad.core.addon.AddonHttp
 import com.alraad.core.addon.AddonInstaller
 import com.alraad.core.addon.AddonKeyValueStore
 import com.alraad.core.addon.AddonsRepository
@@ -62,10 +61,6 @@ object DatabaseModule {
     fun provideAddonFileSystem(
         @ApplicationContext context: Context,
     ): AddonFileSystem = RealAddonFileSystem(File(context.filesDir, "addons"))
-
-    @Provides
-    @Singleton
-    fun provideAddonHttp() = AddonHttp()
 
     @Provides
     @Singleton

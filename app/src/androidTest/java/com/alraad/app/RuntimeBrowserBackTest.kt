@@ -58,10 +58,11 @@ class RuntimeBrowserBackTest {
                 override fun evaluate() {
                     val instrumentation = InstrumentationRegistry.getInstrumentation()
                     val tabManager =
-                        EntryPointAccessors.fromApplication(
-                            instrumentation.targetContext.applicationContext,
-                            TabManagerTestEntryPoint::class.java,
-                        ).tabManager()
+                        EntryPointAccessors
+                            .fromApplication(
+                                instrumentation.targetContext.applicationContext,
+                                TabManagerTestEntryPoint::class.java,
+                            ).tabManager()
                     instrumentation.runOnMainSync { tabManager.reset() }
                     base.evaluate()
                 }
@@ -367,7 +368,12 @@ class RuntimeBrowserBackTest {
             assertFalse("History at start: ${historyEntries(view1)}", onMain { view1.canGoBack() })
             back()
             awaitUrl("about:blank")
-            assertEquals("", tabManager.state.value.tabs.first { it.id == tab1 }.url)
+            assertEquals(
+                "",
+                tabManager.state.value.tabs
+                    .first { it.id == tab1 }
+                    .url,
+            )
             capture("backtest-3-search-return.png")
             back()
             assertFalse("Back on the search screen must not exit", composeRule.activity.isFinishing)
@@ -417,7 +423,10 @@ class RuntimeBrowserBackTest {
             assertFalse("new tab starts with independent one-page history", onMain { view2.canGoBack() })
 
             // The original tab remains in TabManager with the exact same WebView and history.
-            assertNotNull(tabManager.state.value.tabs.firstOrNull { it.id == tab1 })
+            assertNotNull(
+                tabManager.state.value.tabs
+                    .firstOrNull { it.id == tab1 },
+            )
             assertSame("original WebView remains pooled", view1, onMain { pooledWebViewOnMain(tab1) })
             assertEquals("original page remains at its prior URL", b, onMain { view1.url })
             assertTrue("original WebView history survives History tab creation", onMain { view1.canGoBack() })

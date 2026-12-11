@@ -21,10 +21,12 @@ class SavedStreamDaoTest {
     @Before
     fun setUp() {
         db =
-            Room.inMemoryDatabaseBuilder(
-                ApplicationProvider.getApplicationContext(),
-                AlRaadDatabase::class.java,
-            ).allowMainThreadQueries().build()
+            Room
+                .inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    AlRaadDatabase::class.java,
+                ).allowMainThreadQueries()
+                .build()
         dao = db.savedStreamDao()
     }
 
