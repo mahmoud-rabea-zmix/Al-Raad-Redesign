@@ -19,6 +19,7 @@ import kotlinx.serialization.json.jsonObject
  * array or an object that wraps it, `items` or `rows`, a year as a number or as text. Unknown keys
  * are ignored rather than fatal.
  */
+@Suppress("TooManyFunctions")
 object AddonJson {
     val json: Json =
         Json {
@@ -34,10 +35,17 @@ object AddonJson {
     private val stringsSerializer = ListSerializer(String.serializer())
     private val headersSerializer = MapSerializer(String.serializer(), String.serializer())
 
-    private val ITEM_KEYS = arrayOf("title", "name")
-    private val URL_KEYS = arrayOf("url", "link", "href")
-    private val POSTER_KEYS = arrayOf("poster", "image", "thumbnail", "posterUrl")
-    private val DESCRIPTION_KEYS = arrayOf("description", "summary", "overview")
+    private val TITLE_KEYS = listOf("title", "name")
+    private val URL_KEYS = listOf("url", "link", "href")
+    private val POSTER_KEYS = listOf("poster", "image", "thumbnail", "posterUrl")
+    private val DESCRIPTION_KEYS = listOf("description", "summary", "overview")
+    private val LABEL_KEYS = listOf("label", "name", "title")
+    private val QUALITY_KEYS = listOf("quality", "resolution")
+    private val FORMAT_KEYS = listOf("format", "type")
+    private val ROW_KEYS = listOf("rows", "sections", "items")
+    private val ITEM_KEYS = listOf("items", "rows", "list", "entries")
+    private val EPISODE_KEYS = listOf("episodes", "items", "chapters")
+    private val STREAM_KEYS = listOf("streams", "sources", "links", "items")
 
     /** A repository file needs a name and at least one plugin list to be usable. */
     fun parseRepository(text: String): AddonRepositoryManifest? =
@@ -50,46 +58,13 @@ object AddonJson {
     fun parseItems(text: String): List<AddonItem>? = runCatching { json.decodeFromString(itemsSerializer, text) }.getOrNull()
 
     /** The home rows an add-on built: a bare array of rows, or an object holding `rows`/`sections`. */
-    fun parseHomeRows(text: String): List<AddonHomeRow>? {
-        val root = element(text) ?: return null
-        val rows =
-            when (root) {
-                is JsonArray -> root.mapNotNull { rowOf(it) }
-                is JsonObject ->
-                    root.array("rows", "sections", "items")?.mapNotNull { rowOf(it) }
-                        ?: listOfNotNull(rowOf(root))
-                else -> return null
-            }
-        return rows.filter { it.items.isNotEmpty() }
-    }
+    fun parseHomeRows(text: String): List<AddonHomeRow>? = element(text)?.let { rowsOf(it) }?.filter { it.items.isNotEmpty() }
 
     /** The detail page of one item. */
-    fun parseDetail(text: String): AddonDetail? {
-        val root = element(text) as? JsonObject ?: return null
-        val body = (root["detail"] as? JsonObject) ?: (root["show"] as? JsonObject) ?: root
-        val title = body.text(*ITEM_KEYS) ?: return null
-        return AddonDetail(
-            title = title,
-            url = body.text(*URL_KEYS),
-            poster = body.text(*POSTER_KEYS),
-            description = body.text(*DESCRIPTION_KEYS),
-            year = body.text("year"),
-            genres = body.strings("genres"),
-            episodes = body.array("episodes", "items", "chapters")?.mapNotNull { episodeOf(it) }.orEmpty(),
-        )
-    }
+    fun parseDetail(text: String): AddonDetail? = (element(text) as? JsonObject)?.let { detailOf(it) }
 
     /** The stream links an add-on returned, before the app checks where they point. */
-    fun parseStreams(text: String): List<AddonStreamLink>? {
-        val root = element(text) ?: return null
-        val entries: List<JsonElement> =
-            when (root) {
-                is JsonArray -> root
-                is JsonObject -> root.array("streams", "sources", "links", "items")?.toList() ?: listOf(root)
-                else -> return null
-            }
-        return entries.mapNotNull { streamOf(it) }
-    }
+    fun parseStreams(text: String): List<AddonStreamLink>? = element(text)?.let { streamsOf(it) }
 
     /** True when the add-on answered that it has no such function, rather than that it failed. */
     fun isMissingFunction(text: String): Boolean {
@@ -116,75 +91,109 @@ object AddonJson {
 
     private fun element(text: String): JsonElement? = runCatching { json.parseToJsonElement(text) }.getOrNull()
 
+    private fun rowsOf(root: JsonElement): List<AddonHomeRow>? =
+        when (root) {
+            is JsonArray -> root.mapNotNull { rowOf(it) }
+            is JsonObject -> root.array(ROW_KEYS)?.mapNotNull { rowOf(it) } ?: listOfNotNull(rowOf(root))
+            else -> null
+        }
+
     private fun rowOf(element: JsonElement): AddonHomeRow? {
         val body = element as? JsonObject ?: return null
-        val title = body.text(*ITEM_KEYS) ?: return null
-        val items = body.array("items", "rows", "list", "entries")?.mapNotNull { itemOf(it) }.orEmpty()
-        return AddonHomeRow(title = title, items = items)
+        return body.text(TITLE_KEYS)?.let { title ->
+            AddonHomeRow(title = title, items = body.array(ITEM_KEYS)?.mapNotNull { itemOf(it) }.orEmpty())
+        }
     }
 
     private fun itemOf(element: JsonElement): AddonItem? {
         val body = element as? JsonObject ?: return null
-        val title = body.text(*ITEM_KEYS) ?: return null
-        val url = body.text(*URL_KEYS) ?: return null
-        return AddonItem(
-            title = title,
-            url = url,
-            poster = body.text(*POSTER_KEYS),
-            year = body.text("year"),
-            description = body.text(*DESCRIPTION_KEYS),
-        )
+        val title = body.text(TITLE_KEYS)
+        val url = body.text(URL_KEYS)
+        return if (title == null || url == null) {
+            null
+        } else {
+            AddonItem(
+                title = title,
+                url = url,
+                poster = body.text(POSTER_KEYS),
+                year = body.text(YEAR_KEYS),
+                description = body.text(DESCRIPTION_KEYS),
+            )
+        }
+    }
+
+    private fun detailOf(root: JsonObject): AddonDetail? {
+        val body = (root["detail"] as? JsonObject) ?: (root["show"] as? JsonObject) ?: root
+        return body.text(TITLE_KEYS)?.let { title ->
+            AddonDetail(
+                title = title,
+                url = body.text(URL_KEYS),
+                poster = body.text(POSTER_KEYS),
+                description = body.text(DESCRIPTION_KEYS),
+                year = body.text(YEAR_KEYS),
+                genres = body.strings("genres"),
+                episodes = body.array(EPISODE_KEYS)?.mapNotNull { episodeOf(it) }.orEmpty(),
+            )
+        }
     }
 
     private fun episodeOf(element: JsonElement): AddonEpisode? {
         val body = element as? JsonObject ?: return null
-        val title = body.text(*ITEM_KEYS) ?: return null
-        val url = body.text(*URL_KEYS) ?: return null
-        return AddonEpisode(
-            title = title,
-            url = url,
-            season = body.number("season"),
-            episode = body.number("episode", "number"),
-            poster = body.text(*POSTER_KEYS),
-        )
-    }
-
-    private fun streamOf(element: JsonElement): AddonStreamLink? {
-        if (element is JsonPrimitive && element !is JsonNull) {
-            val url = element.contentOrNull?.trim().orEmpty()
-            return if (url.isEmpty()) null else AddonStreamLink(url = url)
+        val title = body.text(TITLE_KEYS)
+        val url = body.text(URL_KEYS)
+        return if (title == null || url == null) {
+            null
+        } else {
+            AddonEpisode(
+                title = title,
+                url = url,
+                season = body.number(SEASON_KEYS),
+                episode = body.number(EPISODE_NUMBER_KEYS),
+                poster = body.text(POSTER_KEYS),
+            )
         }
-        val body = element as? JsonObject ?: return null
-        val url = body.text(*URL_KEYS) ?: return null
-        return AddonStreamLink(
-            url = url,
-            label = body.text("label", "name", "title"),
-            quality = body.text("quality", "resolution"),
-            format = body.text("format", "type"),
-            headers = body.headers(),
-        )
     }
 
-    private fun JsonObject.text(vararg keys: String): String? {
-        keys.forEach { key ->
-            val value = this[key]
-            if (value is JsonPrimitive && value !is JsonNull) {
-                val content = value.contentOrNull
-                if (!content.isNullOrBlank()) return content
-            }
+    private fun streamsOf(root: JsonElement): List<AddonStreamLink>? =
+        when (root) {
+            is JsonArray -> root.mapNotNull { streamOf(it) }
+            is JsonObject -> (root.array(STREAM_KEYS)?.toList() ?: listOf(root)).mapNotNull { streamOf(it) }
+            else -> null
         }
-        return null
-    }
 
-    private fun JsonObject.number(vararg keys: String): Int? {
-        keys.forEach { key -> (this[key] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.let { return it } }
-        return null
-    }
+    private fun streamOf(element: JsonElement): AddonStreamLink? =
+        when (element) {
+            is JsonObject -> streamOfObject(element)
+            is JsonPrimitive ->
+                element.contentOrNull
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { AddonStreamLink(url = it) }
+            else -> null
+        }
 
-    private fun JsonObject.array(vararg keys: String): JsonArray? {
-        keys.forEach { key -> (this[key] as? JsonArray)?.let { return it } }
-        return null
-    }
+    private fun streamOfObject(body: JsonObject): AddonStreamLink? =
+        body.text(URL_KEYS)?.let { url ->
+            AddonStreamLink(
+                url = url,
+                label = body.text(LABEL_KEYS),
+                quality = body.text(QUALITY_KEYS),
+                format = body.text(FORMAT_KEYS),
+                headers = body.headers(),
+            )
+        }
+
+    private fun JsonObject.text(keys: List<String>): String? =
+        keys
+            .asSequence()
+            .mapNotNull { key -> (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull }
+            .firstOrNull { it.isNotBlank() }
+
+    private fun JsonObject.number(keys: List<String>): Int? =
+        keys.asSequence().mapNotNull { key -> (this[key] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() }.firstOrNull()
+
+    private fun JsonObject.array(keys: List<String>): JsonArray? =
+        keys.asSequence().mapNotNull { key -> this[key] as? JsonArray }.firstOrNull()
 
     private fun JsonObject.strings(key: String): List<String> =
         (this[key] as? JsonArray)
@@ -198,4 +207,8 @@ object AddonJson {
             .mapNotNull { (key, value) -> ((value as? JsonPrimitive)?.contentOrNull)?.let { key to it } }
             .toMap()
     }
+
+    private val YEAR_KEYS = listOf("year")
+    private val SEASON_KEYS = listOf("season")
+    private val EPISODE_NUMBER_KEYS = listOf("episode", "number")
 }
