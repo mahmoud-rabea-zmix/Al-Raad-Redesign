@@ -36,18 +36,5 @@
     ],
     "language": "ar",
     "fileHash": "sha256-66f8255318f7d6985b9978d65111003df402aa3d705560779c71d58891e0c8cb"
-  },
-  {
-    "url": "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addon-cookies/docs/addons/egydead.js",
-    "name": "ايجي ديد",
-    "internalName": "egydead",
-    "version": 1,
-    "description": "أفلام ومسلسلات، بيفتح مواقع محمية بـ Cloudflare",
-    "tvTypes": [
-      "Movie",
-      "TvSeries"
-    ],
-    "language": "ar",
-    "fileHash": "sha256-a0695b261c9b97257b46617c70ec0e02dcdf1d6f8ff3fba33a71f36309ae0d97"
   }
 ]
