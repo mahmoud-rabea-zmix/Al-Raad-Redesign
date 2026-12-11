@@ -94,11 +94,12 @@ object AddonCookies {
         val maxAge = attribute(attributes, MAX_AGE)?.toLongOrNull()
         if (maxAge != null) return if (maxAge <= 0L) 1L else now + maxAge * 1000
         val expires = attribute(attributes, EXPIRES).orEmpty()
+        // SimpleDateFormat, not java.time: the app still runs on API 24, where java.time is absent.
         return runCatching {
-            java.time.ZonedDateTime
-                .parse(expires, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
-                .toInstant()
-                .toEpochMilli()
+            java.text
+                .SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US)
+                .parse(expires)
+                ?.time ?: 0L
         }.getOrDefault(0L)
     }
 

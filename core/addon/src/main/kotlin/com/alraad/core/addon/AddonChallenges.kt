@@ -31,6 +31,6 @@ object AddonChallenges {
 
     private fun mitigated(headers: Map<String, List<String>>): Boolean =
         headers.entries.any { (name, values) ->
-            name.equals("cf-mitigated", ignoreCase = true) && values.any { it.contains("challenge", ignoreCase = true) }
+            "cf-mitigated".equals(name, ignoreCase = true) && values.any { it.contains("challenge", ignoreCase = true) }
         }
 }

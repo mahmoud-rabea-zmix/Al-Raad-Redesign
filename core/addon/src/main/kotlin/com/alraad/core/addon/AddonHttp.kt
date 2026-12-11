@@ -91,9 +91,10 @@ class AddonHttp(
         url: String,
     ): String? = AddonCookies.headerValue(jar.cookiesFor(url)).takeIf { it.isNotEmpty() }
 
+    // headerFields can carry a null key for the status line, so the comparison runs on the literal.
     private fun Map<String, List<String>>.setCookies(): List<String>? =
         entries
-            .filter { (name, _) -> name.equals("Set-Cookie", ignoreCase = true) }
+            .filter { (name, _) -> "Set-Cookie".equals(name, ignoreCase = true) }
             .flatMap { (_, values) -> values }
             .takeIf { it.isNotEmpty() }
 
