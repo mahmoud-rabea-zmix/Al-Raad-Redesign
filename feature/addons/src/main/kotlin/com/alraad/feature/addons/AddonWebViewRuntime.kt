@@ -152,7 +152,10 @@ class AddonWebViewRuntime
         private companion object {
             const val BRIDGE_NAME: String = "AlRaadAddonBridge"
             const val BASE_URL: String = "https://addon.local/"
-            const val RUN_TIMEOUT_MS: Long = 30_000L
+
+            // A run that has to clear a site's challenge once needs the room for it; the answer is
+            // still capped, and the solve itself is capped below this.
+            const val RUN_TIMEOUT_MS: Long = 90_000L
             const val LOG_LINES: Int = 5
 
             val SHIM: String =

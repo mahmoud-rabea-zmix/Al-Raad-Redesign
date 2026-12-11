@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Clears a site's browser challenge once, in a hidden WebView, and leaves the cookie it earns in the
@@ -58,42 +59,45 @@ class WebViewChallengeSolver
 
         private suspend fun awaitCleared(
             view: WebView,
-            url: String,
             timeoutMs: Long,
         ): Boolean {
             val deadline = System.currentTimeMillis() + timeoutMs
             while (System.currentTimeMillis() < deadline) {
                 delay(POLL_MS)
-                if (settled(view, url)) return true
+                if (settled(view)) return true
             }
-            return settled(view, url)
+            return settled(view)
         }
 
-        private suspend fun settled(
-            view: WebView,
-            url: String,
-        ): Boolean {
+        /**
+         * Settled means the page in front of us is the site's own page: no challenge markers, and
+         * enough text to be content. That works for any interstitial, not only Cloudflare's.
+         */
+        private suspend fun settled(view: WebView): Boolean {
             val challenge = evaluate(view, CHALLENGE_CHECK) == "true"
             val length = evaluate(view, BODY_LENGTH)?.toIntOrNull() ?: 0
-            // A clearance cookie is the site saying the challenge is behind us.
-            val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull().orEmpty()
-            return !challenge && length >= MIN_BODY_LENGTH && cookies.contains(CLEARANCE)
+            return !challenge && length >= MIN_BODY_LENGTH
         }
 
         private suspend fun evaluate(
             view: WebView,
             script: String,
         ): String? =
-            suspendCancellableCoroutine { continuation ->
-                runCatching {
-                    view.evaluateJavascript(script) { value -> if (continuation.isActive) continuation.resume(value) }
-                }.onFailure { if (continuation.isActive) continuation.resume(null) }
+            // The callback is not guaranteed: a page mid-navigation can swallow it, and waiting on
+            // it forever is what turned a slow challenge into a stuck add-on run.
+            withTimeoutOrNull(EVALUATE_TIMEOUT_MS) {
+                suspendCancellableCoroutine { continuation ->
+                    runCatching {
+                        view.evaluateJavascript(script) { value -> if (continuation.isActive) continuation.resume(value) }
+                    }.onFailure { if (continuation.isActive) continuation.resume(null) }
+                }
             }
 
         private companion object {
             const val POLL_MS: Long = 1_000L
+            const val EVALUATE_TIMEOUT_MS: Long = 2_000L
+            const val GRACE_MS: Long = 5_000L
             const val MIN_BODY_LENGTH: Int = 200
-            const val CLEARANCE: String = "cf_clearance"
 
             val CHALLENGE_CHECK: String =
                 listOf(
