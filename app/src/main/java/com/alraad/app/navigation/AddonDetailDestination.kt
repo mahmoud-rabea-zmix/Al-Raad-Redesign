@@ -40,8 +40,10 @@ internal fun NavGraphBuilder.addonDetailDestination(navController: NavHostContro
             onBack = { navController.popBackStack() },
             onRetry = { viewModel.retry(addonId, url) },
             onPlay = { episodeUrl ->
-                viewModel.play(addonId, url, episodeUrl) { link ->
-                    playerViewModel.controller.play(playbackRequestOf(link))
+                viewModel.play(addonId, url, episodeUrl) { links ->
+                    // Every link the add-on returned goes to the player, so a dead source can be
+                    // switched away from without leaving the screen.
+                    playerViewModel.controller.play(playbackRequestOf(links))
                     navController.navigate(Routes.PLAYER)
                 }
             },
@@ -49,14 +51,17 @@ internal fun NavGraphBuilder.addonDetailDestination(navController: NavHostContro
     }
 }
 
-private fun playbackRequestOf(link: AddonStreamLink): PlaybackRequest =
-    PlaybackRequest.single(
-        StreamUrl(
-            url = link.url,
-            format = formatOf(link),
-            source = StreamSource.REMOTE,
-            headers = link.headers,
-        ),
+private fun playbackRequestOf(links: List<AddonStreamLink>): PlaybackRequest =
+    PlaybackRequest(
+        sources =
+            links.map { link ->
+                StreamUrl(
+                    url = link.url,
+                    format = formatOf(link),
+                    source = StreamSource.REMOTE,
+                    headers = link.headers,
+                )
+            },
     )
 
 private fun formatOf(link: AddonStreamLink): StreamFormat =

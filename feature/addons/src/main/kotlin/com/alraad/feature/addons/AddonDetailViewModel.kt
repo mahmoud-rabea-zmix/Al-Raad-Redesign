@@ -107,11 +107,12 @@ class AddonDetailViewModel
             load(addonId, url)
         }
 
+        /** Resolves the links for one episode (or the item itself) and hands them all to the app. */
         fun play(
             addonId: String,
             url: String,
             episodeUrl: String?,
-            onReady: (AddonStreamLink) -> Unit,
+            onReady: (List<AddonStreamLink>) -> Unit,
         ) {
             viewModelScope.launch {
                 val addon = repository.addonById(addonId)
@@ -124,7 +125,7 @@ class AddonDetailViewModel
                 when (val streams = AddonBrowse.streams(runtime.run(addon, AddonFunction.STREAMS, target))) {
                     is AddonStreams.Ready -> {
                         mutableState.value = mutableState.value.copy(playing = false)
-                        onReady(streams.links.first())
+                        onReady(streams.links)
                     }
                     is AddonStreams.Refused ->
                         mutableState.value = mutableState.value.copy(playing = false, message = streams.message)
