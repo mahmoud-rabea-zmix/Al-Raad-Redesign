@@ -37,20 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.alraad.core.addon.InstalledAddon
 import com.alraad.core.designsystem.theme.AlRaadColors
-
-/** What the add-ons screen can do, so the screen itself stays a pure function of its state. */
-data class AddonsActions(
-    val addRepository: (String) -> Unit = {},
-    val refresh: (String?) -> Unit = {},
-    val install: (AddonRow) -> Unit = {},
-    val update: (InstalledAddon) -> Unit = {},
-    val toggle: (InstalledAddon) -> Unit = {},
-    val deleteAddon: (InstalledAddon) -> Unit = {},
-    val deleteRepository: (AddonSection) -> Unit = {},
-    val testRun: (InstalledAddon, String) -> Unit = { _, _ -> },
-)
 
 /** Add-ons: the repositories the user added, the add-ons they carry, and what is installed. */
 @Composable
@@ -342,7 +329,11 @@ private fun AddonDetailDialog(
                 Text("المستودع: ${row.repositoryUrl}", style = MaterialTheme.typography.bodySmall)
                 Text("المواقع المسموحة", style = MaterialTheme.typography.labelLarge, color = AlRaadColors.TextPrimary)
                 Text(
-                    installed?.hosts?.joinToString("\n").orEmpty().ifEmpty { "هتظهر بعد التثبيت" },
+                    installed
+                        ?.hosts
+                        ?.joinToString("\n")
+                        .orEmpty()
+                        .ifEmpty { "هتظهر بعد التثبيت" },
                     style = MaterialTheme.typography.bodySmall,
                     color = AlRaadColors.TextSecondary,
                 )

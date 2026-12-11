@@ -94,11 +94,12 @@ class AddonsViewModel
             if (trimmed.isEmpty()) return
             viewModelScope.launch {
                 busy.value = true
-                val manifest = client.fetchRepository(trimmed).getOrElse {
-                    message.value = "المستودع مش راضي يتحمّل: ${it.message}"
-                    busy.value = false
-                    return@launch
-                }
+                val manifest =
+                    client.fetchRepository(trimmed).getOrElse {
+                        message.value = "المستودع مش راضي يتحمّل: ${it.message}"
+                        busy.value = false
+                        return@launch
+                    }
                 val catalog = client.fetchCatalog(manifest)
                 repository.saveRepository(
                     AddonRepositoryRecord(
@@ -210,9 +211,10 @@ class AddonsViewModel
             repositoryUrl: String,
             existing: InstalledAddon?,
         ): String {
-            val bytes = client.fetchAddonBytes(entry.url).getOrElse {
-                return "تعذّر تحميل الإضافة: ${it.message}"
-            }
+            val bytes =
+                client.fetchAddonBytes(entry.url).getOrElse {
+                    return "تعذّر تحميل الإضافة: ${it.message}"
+                }
             val manifest = AddonManifestParser.parse(bytes.toString(Charsets.UTF_8))
             return when (manifest) {
                 is AddonManifestResult.Invalid -> manifestMessage(manifest.error)
@@ -281,52 +283,51 @@ class AddonsViewModel
                 .firstOrNull { it.url == addon.repositoryUrl }
                 ?.catalog
                 ?.firstOrNull { (it.internalName ?: it.name) == addon.internalName }
-
     }
 
-    private fun section(
-        record: AddonRepositoryRecord,
-        addons: List<InstalledAddon>,
-    ): AddonSection =
-        AddonSection(
-            record = record,
-            rows =
-                record.catalog
-                    .filter { it.kind == AddonKind.JS }
-                    .map { entry -> row(record.url, entry, addons) },
-        )
+private fun section(
+    record: AddonRepositoryRecord,
+    addons: List<InstalledAddon>,
+): AddonSection =
+    AddonSection(
+        record = record,
+        rows =
+            record.catalog
+                .filter { it.kind == AddonKind.JS }
+                .map { entry -> row(record.url, entry, addons) },
+    )
 
-    private fun row(
-        repositoryUrl: String,
-        entry: AddonCatalogEntry,
-        addons: List<InstalledAddon>,
-    ): AddonRow {
-        val internalName = entry.internalName ?: entry.name
-        val installed = addons.firstOrNull { it.repositoryUrl == repositoryUrl && it.internalName == internalName }
-        return AddonRow(
-            entry = entry,
-            repositoryUrl = repositoryUrl,
-            installed = installed,
-            updateAvailable = installed != null && AddonVersions.isNewer(entry.version, installed.version),
-        )
+private fun row(
+    repositoryUrl: String,
+    entry: AddonCatalogEntry,
+    addons: List<InstalledAddon>,
+): AddonRow {
+    val internalName = entry.internalName ?: entry.name
+    val installed = addons.firstOrNull { it.repositoryUrl == repositoryUrl && it.internalName == internalName }
+    return AddonRow(
+        entry = entry,
+        repositoryUrl = repositoryUrl,
+        installed = installed,
+        updateAvailable = installed != null && AddonVersions.isNewer(entry.version, installed.version),
+    )
+}
+
+private fun describe(result: AddonRunResult): String =
+    when (result) {
+        is AddonRunResult.Failure -> result.message
+        is AddonRunResult.Payload -> result.json
+        is AddonRunResult.Items ->
+            if (result.items.isEmpty()) {
+                "الإضافة ردّت بقائمة فاضية"
+            } else {
+                result.items.joinToString("\n") { item -> "${item.title}: ${item.url}" }
+            }
     }
 
-    private fun describe(result: AddonRunResult): String =
-        when (result) {
-            is AddonRunResult.Failure -> result.message
-            is AddonRunResult.Payload -> result.json
-            is AddonRunResult.Items ->
-                if (result.items.isEmpty()) {
-                    "الإضافة ردّت بقائمة فاضية"
-                } else {
-                    result.items.joinToString("\n") { item -> "${item.title}: ${item.url}" }
-                }
-        }
-
-    private fun manifestMessage(error: AddonManifestError): String =
-        when (error) {
-            AddonManifestError.NO_HEADER -> "الملف مش إضافة الرعد: مفيش هيدر AlRaadAddon"
-            AddonManifestError.NO_NAME -> "الهيدر مفيهوش اسم للإضافة"
-            AddonManifestError.BAD_VERSION -> "الهيدر فيه رقم إصدار غلط"
-            AddonManifestError.NO_HOSTS -> "الهيدر مفيهوش المواقع اللي الإضافة بتكلمها"
-        }
+private fun manifestMessage(error: AddonManifestError): String =
+    when (error) {
+        AddonManifestError.NO_HEADER -> "الملف مش إضافة الرعد: مفيش هيدر AlRaadAddon"
+        AddonManifestError.NO_NAME -> "الهيدر مفيهوش اسم للإضافة"
+        AddonManifestError.BAD_VERSION -> "الهيدر فيه رقم إصدار غلط"
+        AddonManifestError.NO_HOSTS -> "الهيدر مفيهوش المواقع اللي الإضافة بتكلمها"
+    }

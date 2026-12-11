@@ -32,7 +32,6 @@ class AddonPermissions(
             ?.takeIf { it.isNotEmpty() }
 
     companion object {
-        fun of(hosts: List<String>): AddonPermissions =
-            AddonPermissions(hosts.map { it.trim().lowercase() }.filter { it.isNotEmpty() })
+        fun of(hosts: List<String>): AddonPermissions = AddonPermissions(hosts.map { it.trim().lowercase() }.filter { it.isNotEmpty() })
     }
 }

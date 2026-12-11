@@ -29,11 +29,9 @@ object AddonJson {
             .getOrNull()
             ?.takeIf { it.name.isNotBlank() && it.pluginLists.isNotEmpty() }
 
-    fun parseCatalog(text: String): List<AddonCatalogEntry>? =
-        runCatching { json.decodeFromString(catalogSerializer, text) }.getOrNull()
+    fun parseCatalog(text: String): List<AddonCatalogEntry>? = runCatching { json.decodeFromString(catalogSerializer, text) }.getOrNull()
 
-    fun parseItems(text: String): List<AddonItem>? =
-        runCatching { json.decodeFromString(itemsSerializer, text) }.getOrNull()
+    fun parseItems(text: String): List<AddonItem>? = runCatching { json.decodeFromString(itemsSerializer, text) }.getOrNull()
 
     fun encodeCatalog(catalog: List<AddonCatalogEntry>): String = json.encodeToString(catalogSerializer, catalog)
 

@@ -9,9 +9,13 @@ enum class AddonManifestError {
 }
 
 sealed interface AddonManifestResult {
-    data class Valid(val manifest: AddonManifest) : AddonManifestResult
+    data class Valid(
+        val manifest: AddonManifest,
+    ) : AddonManifestResult
 
-    data class Invalid(val error: AddonManifestError) : AddonManifestResult
+    data class Invalid(
+        val error: AddonManifestError,
+    ) : AddonManifestResult
 }
 
 /**
@@ -70,10 +74,19 @@ object AddonManifestParser {
             .toMap()
 
     private fun entryPair(entry: String): Pair<String, String>? {
-        val key = entry.substringAfter('@').substringBefore(' ').trim().lowercase()
+        val key =
+            entry
+                .substringAfter('@')
+                .substringBefore(' ')
+                .trim()
+                .lowercase()
         return key.takeIf { it.isNotEmpty() }?.let { it to entry.substringAfter(' ', "").trim() }
     }
 
     private fun splitList(value: String?): List<String> =
-        value.orEmpty().split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        value
+            .orEmpty()
+            .split(',')
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
 }

@@ -19,8 +19,17 @@ data class AddonHttpResponse(
     fun text(): String = bytes.toString(charset())
 
     private fun charset(): java.nio.charset.Charset {
-        val name = contentType?.lowercase()?.substringAfter("charset=", "")?.trim()?.substringBefore(';').orEmpty()
-        return runCatching { java.nio.charset.Charset.forName(name) }.getOrNull() ?: Charsets.UTF_8
+        val name =
+            contentType
+                ?.lowercase()
+                ?.substringAfter("charset=", "")
+                ?.trim()
+                ?.substringBefore(';')
+                .orEmpty()
+        return runCatching {
+            java.nio.charset.Charset
+                .forName(name)
+        }.getOrNull() ?: Charsets.UTF_8
     }
 }
 

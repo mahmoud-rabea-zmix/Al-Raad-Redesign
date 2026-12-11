@@ -22,8 +22,7 @@ class RoomAddonsRepository
         override fun observeRepositories(): Flow<List<AddonRepositoryRecord>> =
             dao.observeRepositories().map { rows -> rows.map { it.toRecord() } }
 
-        override fun observeAddons(): Flow<List<InstalledAddon>> =
-            dao.observeAddons().map { rows -> rows.map { it.toAddon() } }
+        override fun observeAddons(): Flow<List<InstalledAddon>> = dao.observeAddons().map { rows -> rows.map { it.toAddon() } }
 
         override suspend fun saveRepository(record: AddonRepositoryRecord) {
             dao.upsertRepository(record.toEntity())

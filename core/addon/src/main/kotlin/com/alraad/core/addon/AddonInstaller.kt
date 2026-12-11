@@ -4,14 +4,18 @@ import java.io.IOException
 
 /** What happened to one install attempt. */
 sealed interface AddonInstallResult {
-    data class Installed(val path: String) : AddonInstallResult
+    data class Installed(
+        val path: String,
+    ) : AddonInstallResult
 
     data class HashMismatch(
         val expected: String,
         val actual: String,
     ) : AddonInstallResult
 
-    data class Failed(val reason: String) : AddonInstallResult
+    data class Failed(
+        val reason: String,
+    ) : AddonInstallResult
 }
 
 /**

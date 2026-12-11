@@ -9,11 +9,17 @@ enum class AddonFunction {
 
 /** What one add-on run produced. */
 sealed interface AddonRunResult {
-    data class Items(val items: List<AddonItem>) : AddonRunResult
+    data class Items(
+        val items: List<AddonItem>,
+    ) : AddonRunResult
 
-    data class Payload(val json: String) : AddonRunResult
+    data class Payload(
+        val json: String,
+    ) : AddonRunResult
 
-    data class Failure(val message: String) : AddonRunResult
+    data class Failure(
+        val message: String,
+    ) : AddonRunResult
 }
 
 /** The sandbox an add-on runs in. The app implements it with a hidden WebView. */
