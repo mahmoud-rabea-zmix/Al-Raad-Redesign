@@ -1,0 +1,8 @@
+{
+  "name": "مستودع تجريبي",
+  "description": "مستودع للتجربة: إضافة واحدة (TVMaze) بتشتغل فعلًا",
+  "manifestVersion": 1,
+  "pluginLists": [
+    "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addons-section/docs/addons/plugins.json"
+  ]
+}

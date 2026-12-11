@@ -1,0 +1,12 @@
+[
+  {
+    "url": "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addons-section/docs/addons/tvmaze.js",
+    "name": "TVMaze",
+    "internalName": "tvmaze",
+    "version": 1,
+    "description": "بحث عن المسلسلات بالعربي أو بالإنجليزي",
+    "tvTypes": ["TvSeries"],
+    "language": "ar",
+    "fileHash": "sha256-81e86d2f5dce3bf547e0a431c392280df01aab61bfad42f822f324350c8e54b4"
+  }
+]
