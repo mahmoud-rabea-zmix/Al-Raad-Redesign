@@ -144,6 +144,7 @@ fun AlRaadNavHost(
             historyBookmarksDestinations(navController)
             playerDestination()
             addonDetailDestination(navController)
+            addonSettingsDestination(navController)
             settingsDestination(navController, isArabic, onToggleLanguage)
         }
     }
@@ -373,7 +374,7 @@ private fun NavGraphBuilder.settingsDestination(
     composable(Routes.NETWORK) {
         NetworkScreen(viewModel = hiltViewModel<NetworkViewModel>())
     }
-    addonsDestination()
+    addonsDestination(navController)
 }
 
 @Composable

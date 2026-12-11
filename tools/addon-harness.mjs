@@ -22,6 +22,16 @@ const source = await readFile(file, 'utf8')
 const storage = new Map()
 const logs = []
 
+// --settings key=value,key2=value2 presets what the user would have typed on the
+// add-on's settings screen, so an add-on that needs a link or a login can be run.
+for (const argument of process.argv.slice(3)) {
+  if (!argument.startsWith('--settings=')) continue
+  for (const pair of argument.slice('--settings='.length).split(',')) {
+    const index = pair.indexOf('=')
+    if (index > 0) storage.set(pair.slice(0, index), pair.slice(index + 1))
+  }
+}
+
 const bridge = {
   log: (line) => logs.push(String(line)),
   storage: {

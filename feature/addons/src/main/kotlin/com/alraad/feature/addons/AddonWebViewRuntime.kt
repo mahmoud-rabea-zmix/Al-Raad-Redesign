@@ -11,9 +11,12 @@ import com.alraad.core.addon.AddonHttpResponse
 import com.alraad.core.addon.AddonInstaller
 import com.alraad.core.addon.AddonJson
 import com.alraad.core.addon.AddonKeyValueStore
+import com.alraad.core.addon.AddonManifestParser
+import com.alraad.core.addon.AddonManifestResult
 import com.alraad.core.addon.AddonPermissions
 import com.alraad.core.addon.AddonRunResult
 import com.alraad.core.addon.AddonRuntime
+import com.alraad.core.addon.AddonSetting
 import com.alraad.core.addon.InstalledAddon
 import com.alraad.core.addon.ScopedAddonStorage
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -63,7 +66,7 @@ class AddonWebViewRuntime
             val done = CompletableDeferred<String?>()
             val bridge =
                 AddonBridge(
-                    permissions = AddonPermissions.of(addon.hosts),
+                    permissions = AddonPermissions.of(addon.hosts, userHosts(addon, code)),
                     storage = ScopedAddonStorage(storage, addon.id),
                     http = http,
                     done = done,
@@ -87,6 +90,21 @@ class AddonWebViewRuntime
             webView.settings.allowContentAccess = false
             webView.settings.javaScriptCanOpenWindowsAutomatically = false
             webView.settings.domStorageEnabled = false
+        }
+
+        /**
+         * The hosts of the links the user typed on this add-on's settings screen. A playlist or a
+         * server he entered himself is a host he chose; anything else still has to be declared.
+         */
+        private fun userHosts(
+            addon: InstalledAddon,
+            code: String,
+        ): List<String> {
+            val manifest = (AddonManifestParser.parse(code) as? AddonManifestResult.Valid)?.manifest ?: return emptyList()
+            val scoped = ScopedAddonStorage(storage, addon.id)
+            return manifest.settings
+                .filter { setting -> setting.type.equals(AddonSetting.TYPE_URL, ignoreCase = true) }
+                .mapNotNull { setting -> scoped.get(setting.key) }
         }
 
         private fun result(

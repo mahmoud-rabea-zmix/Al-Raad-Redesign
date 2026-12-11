@@ -60,6 +60,7 @@ fun AddonsScreen(
             actions = actions,
             onDeleteRepository = { deletingRepository = it },
             onOpenDetail = { detailOf = it },
+            onOpenSettings = { row -> row.installed?.let(actions.openSettings) },
         )
     }
     if (addDialogOpen) {
@@ -126,6 +127,7 @@ private fun AddonsList(
     actions: AddonsActions,
     onDeleteRepository: (AddonSection) -> Unit,
     onOpenDetail: (AddonRow) -> Unit,
+    onOpenSettings: (AddonRow) -> Unit,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         sections.forEach { section ->
@@ -153,6 +155,7 @@ private fun AddonsList(
                     onUpdate = { row.installed?.let(actions.update) },
                     onToggle = { row.installed?.let(actions.toggle) },
                     onOpen = { onOpenDetail(row) },
+                    onSettings = { onOpenSettings(row) },
                 )
             }
         }
@@ -204,6 +207,7 @@ private fun AddonCard(
     onUpdate: () -> Unit,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -252,6 +256,7 @@ private fun AddonCard(
                     if (row.updateAvailable) {
                         TextButton(onClick = onUpdate) { Text("تحديث", color = AlRaadColors.AccentGold) }
                     }
+                    TextButton(onClick = onSettings) { Text("إعدادات") }
                     TextButton(onClick = onOpen) { Text("تفاصيل") }
                 }
             }

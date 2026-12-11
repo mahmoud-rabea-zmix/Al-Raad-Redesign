@@ -1,6 +1,6 @@
 [
   {
-    "url": "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addon-cookies/docs/addons/tvmaze.js",
+    "url": "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addon-iptv/docs/addons/tvmaze.js",
     "name": "TVMaze",
     "internalName": "tvmaze",
     "version": 2,
@@ -12,7 +12,7 @@
     "fileHash": "sha256-d3cd122bb980d9a31180f8130016d26d8ae180b3f398338e2549a2224f79fecc"
   },
   {
-    "url": "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addon-cookies/docs/addons/skynews.js",
+    "url": "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addon-iptv/docs/addons/skynews.js",
     "name": "سكاي نيوز عربية",
     "internalName": "skynews",
     "version": 1,
@@ -25,7 +25,7 @@
     "fileHash": "sha256-e9d9fcba8951dd7b8141400755eaeb8a15110e93c18c3d8fe39f9c33efa3db6a"
   },
   {
-    "url": "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addon-cookies/docs/addons/arabic-live.js",
+    "url": "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addon-iptv/docs/addons/arabic-live.js",
     "name": "قنوات عربية مباشرة",
     "internalName": "arabic-live",
     "version": 1,
@@ -36,5 +36,18 @@
     ],
     "language": "ar",
     "fileHash": "sha256-66f8255318f7d6985b9978d65111003df402aa3d705560779c71d58891e0c8cb"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addon-iptv/docs/addons/iptv.js",
+    "name": "IPTV",
+    "internalName": "iptv",
+    "version": 1,
+    "description": "قنوات من رابط M3U أو من Xtream Codes، وتظبيطها من إعدادات الإضافة",
+    "tvTypes": [
+      "TvSeries",
+      "Movie"
+    ],
+    "language": "ar",
+    "fileHash": "sha256-a3e5dc4e6119a5ff602d3dc8580d10adbf5b1efb76c9830dd54a2410215d19ef"
   }
 ]

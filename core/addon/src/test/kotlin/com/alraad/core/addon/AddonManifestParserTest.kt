@@ -92,4 +92,33 @@ class AddonManifestParserTest {
         val manifest = (AddonManifestParser.parse(header) as AddonManifestResult.Valid).manifest
         assertEquals(emptyList<String>(), manifest.provides)
     }
+
+    @Test
+    fun `reads the fields an add-on asks the user to fill`() {
+        val source =
+            """
+            // ==AlRaadAddon==
+            // @name IPTV
+            // @version 1
+            // @hosts iptv.example.com
+            // @setting m3u|رابط قائمة M3U|url|https://example.com/list.m3u
+            // @setting username|اسم المستخدم|text
+            // @setting password|كلمة المرور|password
+            // ==/AlRaadAddon==
+            """.trimIndent()
+        val manifest = (AddonManifestParser.parse(source) as AddonManifestResult.Valid).manifest
+        assertEquals(listOf("m3u", "username", "password"), manifest.settings.map { it.key })
+        assertEquals("رابط قائمة M3U", manifest.settings[0].label)
+        assertEquals(AddonSetting.TYPE_URL, manifest.settings[0].type)
+        assertEquals(false, manifest.settings[0].secret)
+        assertEquals(true, manifest.settings[2].secret)
+        assertEquals("https://example.com/list.m3u", manifest.settings[0].default)
+        assertEquals("", manifest.settings[1].default)
+    }
+
+    @Test
+    fun `a header without settings asks for nothing`() {
+        val manifest = (AddonManifestParser.parse(header) as AddonManifestResult.Valid).manifest
+        assertEquals(emptyList<AddonSetting>(), manifest.settings)
+    }
 }

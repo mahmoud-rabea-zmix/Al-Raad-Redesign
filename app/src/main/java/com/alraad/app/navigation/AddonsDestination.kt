@@ -4,13 +4,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import com.alraad.feature.addons.AddonsActions
 import com.alraad.feature.addons.AddonsScreen
 import com.alraad.feature.addons.AddonsViewModel
 
 /** The add-ons screen: repositories the user adds, and the add-ons installed from them. */
-internal fun NavGraphBuilder.addonsDestination() {
+internal fun NavGraphBuilder.addonsDestination(navController: NavHostController) {
     composable(Routes.ADDONS) {
         val addonsViewModel: AddonsViewModel = hiltViewModel()
         val addonsState by addonsViewModel.state.collectAsState()
@@ -26,6 +27,7 @@ internal fun NavGraphBuilder.addonsDestination() {
                     deleteAddon = addonsViewModel::deleteAddon,
                     deleteRepository = { section -> addonsViewModel.deleteRepository(section.record) },
                     testRun = addonsViewModel::testRun,
+                    openSettings = { addon -> navController.navigate(Routes.addonSettings(addon.id)) },
                 ),
         )
     }

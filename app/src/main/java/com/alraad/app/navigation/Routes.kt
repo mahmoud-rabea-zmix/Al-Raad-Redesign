@@ -27,4 +27,9 @@ object Routes {
         addonId: String,
         url: String,
     ): String = "addon_detail/${Uri.encode(addonId)}/${Uri.encode(url)}"
+
+    /** One add-on's own settings screen. */
+    const val ADDON_SETTINGS = "addon_settings/{$ADDON_ID_ARG}"
+
+    fun addonSettings(addonId: String): String = "addon_settings/${Uri.encode(addonId)}"
 }

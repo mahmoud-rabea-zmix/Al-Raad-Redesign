@@ -49,7 +49,27 @@ data class AddonManifest(
     val tvTypes: List<String>,
     /** The functions the header says it defines, from `@provides`. Empty when it does not say. */
     val provides: List<String> = emptyList(),
+    /** The fields the add-on wants the user to fill, from `@setting`. They live in its own storage. */
+    val settings: List<AddonSetting> = emptyList(),
 )
+
+/** One field an add-on asks the user for: a playlist link, a server, a login. */
+data class AddonSetting(
+    val key: String,
+    val label: String,
+    val type: String = TYPE_TEXT,
+    /** What the field shows before the user types anything. */
+    val default: String = "",
+) {
+    /** A secret is drawn masked and never shown back in full. */
+    val secret: Boolean get() = type.equals(TYPE_PASSWORD, ignoreCase = true)
+
+    companion object {
+        const val TYPE_TEXT: String = "text"
+        const val TYPE_URL: String = "url"
+        const val TYPE_PASSWORD: String = "password"
+    }
+}
 
 /** One installed add-on, as the app remembers it. */
 data class InstalledAddon(

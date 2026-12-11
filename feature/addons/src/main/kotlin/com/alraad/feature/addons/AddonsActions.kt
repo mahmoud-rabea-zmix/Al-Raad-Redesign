@@ -12,4 +12,5 @@ data class AddonsActions(
     val deleteAddon: (InstalledAddon) -> Unit = {},
     val deleteRepository: (AddonSection) -> Unit = {},
     val testRun: (InstalledAddon, String) -> Unit = { _, _ -> },
+    val openSettings: (InstalledAddon) -> Unit = {},
 )

@@ -50,6 +50,17 @@ class ExampleAddonsTest {
     }
 
     @Test
+    fun `the IPTV add-on asks for a playlist and for Xtream credentials`() {
+        val source = sources().toMap().getValue("iptv.js")
+        val manifest = (AddonManifestParser.parse(source) as AddonManifestResult.Valid).manifest
+        assertEquals(listOf("m3u", "server", "username", "password"), manifest.settings.map { it.key })
+        assertEquals(true, manifest.settings.last().secret)
+        assertEquals(AddonSetting.TYPE_URL, manifest.settings.first().type)
+        // A playlist or a server the user typed is a host he chose for this add-on.
+        assertEquals(true, source.contains("AlRaadAddon.storage.get"))
+    }
+
+    @Test
     fun `the browsing examples can do rows a detail page and streams`() {
         val browsing = listOf("tvmaze.js", "skynews.js", "arabic-live.js")
         val examples = sources().toMap()
