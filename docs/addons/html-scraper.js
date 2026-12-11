@@ -3,6 +3,7 @@
 // @version 1
 // @hosts example.com
 // @types Movie,TvSeries
+// @provides search
 // ==/AlRaadAddon==
 
 // قالب لسحب نتايج البحث من صفحة HTML عربية.
