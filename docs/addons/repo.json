@@ -1,8 +1,8 @@
 {
   "name": "مستودع تجريبي",
-  "description": "مستودع للتجربة: إضافات عربية حقيقية بتشتغل",
+  "description": "مستودع للتجربة: إضافات عربية حقيقية بتشتغل، ومعاها IPTV",
   "manifestVersion": 1,
   "pluginLists": [
-    "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addon-cookies/docs/addons/plugins.json"
+    "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addon-iptv/docs/addons/plugins.json"
   ]
 }
