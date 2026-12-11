@@ -42,8 +42,8 @@ object AddonJson {
     private val LABEL_KEYS = listOf("label", "name", "title")
     private val QUALITY_KEYS = listOf("quality", "resolution")
     private val FORMAT_KEYS = listOf("format", "type")
-    private val ROW_KEYS = listOf("rows", "sections", "items")
-    private val ITEM_KEYS = listOf("items", "rows", "list", "entries")
+    private val ROW_KEYS = listOf("rows", "sections")
+    private val ITEM_KEYS = listOf("items", "list", "entries")
     private val EPISODE_KEYS = listOf("episodes", "items", "chapters")
     private val STREAM_KEYS = listOf("streams", "sources", "links", "items")
 
@@ -94,15 +94,18 @@ object AddonJson {
     private fun rowsOf(root: JsonElement): List<AddonHomeRow>? =
         when (root) {
             is JsonArray -> root.mapNotNull { rowOf(it) }
+            // `{rows:[...]}` wraps rows; anything else that is an object is one row on its own.
             is JsonObject -> root.array(ROW_KEYS)?.mapNotNull { rowOf(it) } ?: listOfNotNull(rowOf(root))
             else -> null
         }
 
     private fun rowOf(element: JsonElement): AddonHomeRow? {
         val body = element as? JsonObject ?: return null
-        return body.text(TITLE_KEYS)?.let { title ->
-            AddonHomeRow(title = title, items = body.array(ITEM_KEYS)?.mapNotNull { itemOf(it) }.orEmpty())
-        }
+        // A row without a title still counts: the screen shows the add-on's name instead.
+        return AddonHomeRow(
+            title = body.text(TITLE_KEYS).orEmpty(),
+            items = body.array(ITEM_KEYS)?.mapNotNull { itemOf(it) }.orEmpty(),
+        )
     }
 
     private fun itemOf(element: JsonElement): AddonItem? {

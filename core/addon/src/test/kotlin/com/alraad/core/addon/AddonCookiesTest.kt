@@ -28,11 +28,14 @@ class AddonCookiesTest {
 
     @Test
     fun `a cookie with no domain belongs to the host that set it`() {
-        val cookie = AddonCookies.parse("session=1; Path=/", "https://api.example.com/a/b", now)
+        val cookie = AddonCookies.parse("session=1", "https://api.example.com/a/b", now)
         requireNotNull(cookie)
         assertEquals("api.example.com", cookie.domain)
+        // No Path attribute means the folder the request was in.
         assertEquals("/a", cookie.path)
         assertEquals(0L, cookie.expiresAt)
+        val rooted = AddonCookies.parse("session=1; Path=/", "https://api.example.com/a/b", now)
+        assertEquals("/", rooted?.path)
     }
 
     @Test
