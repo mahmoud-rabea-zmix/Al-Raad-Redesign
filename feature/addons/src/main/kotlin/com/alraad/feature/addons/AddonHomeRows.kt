@@ -24,6 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.alraad.core.addon.AddonHomeSection
+import com.alraad.core.addon.AddonItem
 
 /** The rows the enabled add-ons built, one horizontal rail each. */
 @Composable
