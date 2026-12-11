@@ -59,14 +59,16 @@ class AddonManifestParserTest {
     }
 
     @Test
-    fun `ignores a header that never closes`() {
+    fun `a header that never closes still parses what it has`() {
         val source =
             """
             // ==AlRaadAddon==
             // @name بلا إغلاق
-            // @version 1
+            // @version 2
+            // @hosts example.com
             """.trimIndent()
         val result = AddonManifestParser.parse(source)
         assertTrue(result is AddonManifestResult.Valid)
+        assertEquals(2, (result as AddonManifestResult.Valid).manifest.version)
     }
 }

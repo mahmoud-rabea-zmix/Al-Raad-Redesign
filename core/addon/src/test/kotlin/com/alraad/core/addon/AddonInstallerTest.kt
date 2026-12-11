@@ -10,6 +10,7 @@ class AddonInstallerTest {
     private class MemoryFileSystem : AddonFileSystem {
         val files = mutableMapOf<String, ByteArray>()
         var refuseMoveTo: String? = null
+        var refusalsLeft: Int = 0
 
         override fun pathFor(name: String): String = "/addons/$name"
 
@@ -28,7 +29,10 @@ class AddonInstallerTest {
             from: String,
             to: String,
         ) {
-            if (to == refuseMoveTo) throw IOException("تعذّر النقل")
+            if (to == refuseMoveTo && refusalsLeft > 0) {
+                refusalsLeft -= 1
+                throw IOException("تعذّر النقل")
+            }
             val bytes = files.remove(from) ?: throw IOException("لا يوجد $from")
             files[to] = bytes
         }
@@ -74,11 +78,26 @@ class AddonInstallerTest {
         val installer = AddonInstaller(fs)
         installer.install("a", oldCode, null)
         fs.refuseMoveTo = "/addons/a.js"
+        fs.refusalsLeft = 1
 
         val result = installer.install("a", newCode, null)
 
         assertTrue(result is AddonInstallResult.Failed)
         assertEquals("// old", installer.read("a"))
+    }
+
+    @Test
+    fun `a swap that keeps failing leaves the old file in the previous copy`() {
+        val fs = MemoryFileSystem()
+        val installer = AddonInstaller(fs)
+        installer.install("a", oldCode, null)
+        fs.refuseMoveTo = "/addons/a.js"
+        fs.refusalsLeft = 5
+
+        val result = installer.install("a", newCode, null)
+
+        assertTrue(result is AddonInstallResult.Failed)
+        assertEquals("// old", fs.read("/addons/a.previous")?.toString(Charsets.UTF_8))
     }
 
     @Test
