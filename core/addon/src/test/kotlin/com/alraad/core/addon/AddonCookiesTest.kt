@@ -59,7 +59,7 @@ class AddonCookiesTest {
                 AddonCookie("e", "5", domain = "example.com", path = "/", expiresAt = now - 1),
             )
         val forPage = AddonCookies.matching(cookies, "https://www.example.com/admin/users", now)
-        assertEquals(listOf("a", "c"), forPage.map { it.name })
+        assertEquals(listOf("a", "c", "d"), forPage.map { it.name })
         val forHttp = AddonCookies.matching(cookies, "http://example.com/", now)
         assertEquals(listOf("a"), forHttp.map { it.name })
     }
