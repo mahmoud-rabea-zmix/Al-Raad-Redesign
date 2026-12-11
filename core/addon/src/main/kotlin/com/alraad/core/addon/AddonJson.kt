@@ -48,5 +48,5 @@ object AddonJson {
 
     /** The message inside an add-on's `{"error": "..."}` answer, if that is what it sent. */
     fun errorMessage(text: String): String? =
-        runCatching { (json.parseToJsonElement(text).jsonObject["error"] as? JsonPrimitive)?.contentOrNull }.getOrNull()
+        runCatching { (json.parseToJsonElement(text).jsonObject["error"] as? JsonPrimitive)?.content }.getOrNull()
 }
