@@ -61,7 +61,7 @@ object DatabaseModule {
     @Singleton
     fun provideAddonFileSystem(
         @ApplicationContext context: Context,
-    ) = RealAddonFileSystem(File(context.filesDir, "addons"))
+    ): AddonFileSystem = RealAddonFileSystem(File(context.filesDir, "addons"))
 
     @Provides
     @Singleton
