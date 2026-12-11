@@ -39,7 +39,8 @@ class WebViewChallengeSolver
                 try {
                     configure(view)
                     view.loadUrl(url)
-                    awaitCleared(view, url, timeoutMs)
+                    // A page that never answers a script call must not hold the whole run hostage.
+                    withTimeoutOrNull(timeoutMs + GRACE_MS) { awaitCleared(view, timeoutMs) } ?: false
                 } finally {
                     runCatching { view.stopLoading() }
                     runCatching { view.destroy() }
