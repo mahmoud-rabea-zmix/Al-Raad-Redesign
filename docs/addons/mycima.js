@@ -1,9 +1,9 @@
 // ==AlRaadAddon==
 // @name ماي سيما
-// @version 2
+// @version 3
 // @hosts mycima.recipes, *.mycima.recipes, mycima.directory, *.mycima.directory, govid.live, *.govid.live
 // @types Movie,TvSeries
-// @provides home,detail,streams
+// @provides home,detail,streams,search
 // ==/AlRaadAddon==
 
 // النموذج: إضافة MyCimaProvider مفتوحة المصدر من re-3arabi
@@ -163,6 +163,41 @@ function detail(url) {
     genres: genres,
     episodes: episodesOf(page, url)
   };
+}
+
+// البحث: صفحة البحث في الموقع بترسم النتايج بالجافاسكربت، لكن نفس البحث ليه تغذية RSS
+// عادية (XML) على نفس المسار، ودي اللي بتشتغل بطلب عادي من غير متصفح ولا تحدي.
+function searchItems(feedText, limit) {
+  var items = [];
+  var seen = {};
+  var pattern = /<item>([\s\S]*?)<\/item>/gi;
+  var match = pattern.exec(feedText);
+  while (match !== null && items.length < limit) {
+    var block = match[1];
+    var title = clean((/<title>([\s\S]*?)<\/title>/i.exec(block) || ['', ''])[1]);
+    var link = ((/<link>([\s\S]*?)<\/link>/i.exec(block) || ['', ''])[1] || '').trim();
+    var description =
+      clean((/<description>([\s\S]*?)<\/description>/i.exec(block) || ['', ''])[1])
+        .replace(/The post[\s\S]*$/, '')
+        .trim()
+        .slice(0, 300);
+    var image = /<img[^>]+src="([^"]+)"/i.exec(block);
+    if (title && link && !seen[link]) {
+      seen[link] = true;
+      items.push({ title: title, url: link, poster: image ? image[1] : '', description: description });
+    }
+    match = pattern.exec(feedText);
+  }
+  return items;
+}
+
+function search(query) {
+  var term = String(query || '').trim();
+  if (!term) return [];
+  var feed = html(SITE + '/search/' + encodeURIComponent(term) + '/feed/rss2/');
+  var items = searchItems(feed, 24);
+  AlRaadAddon.log('نتايج «' + term + '»: ' + items.length);
+  return items;
 }
 
 // سلسلة الاستخراج: صفحة العمل ← سيرفر المشاهدة ← صفحة السيرفر ← الإطار ← رابط m3u8.

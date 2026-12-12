@@ -2,6 +2,7 @@
 // against the real site before anyone installs it.
 //
 //   node tools/addon-harness.mjs docs/addons/arabic-live.js
+//   node tools/addon-harness.mjs docs/addons/mycima.js --search=حدوتة
 //
 // It stubs the bridge the app provides (http, storage, log), calls home() and
 // then detail() and streams() for the first item of every row, and checks that
@@ -24,7 +25,12 @@ const logs = []
 
 // --settings key=value,key2=value2 presets what the user would have typed on the
 // add-on's settings screen, so an add-on that needs a link or a login can be run.
+let searchQuery = ''
 for (const argument of process.argv.slice(3)) {
+  if (argument.startsWith('--search=')) {
+    searchQuery = argument.slice('--search='.length)
+    continue
+  }
   if (!argument.startsWith('--settings=')) continue
   for (const pair of argument.slice('--settings='.length).split(',')) {
     const index = pair.indexOf('=')
@@ -87,6 +93,19 @@ for (const row of rows) {
   check((row.items || []).length > 0, `row "${row.title}" has no items`)
   for (const item of row.items || []) {
     check(item && item.title && item.url, `item in "${row.title}" missing title or url`)
+  }
+}
+
+if (searchQuery) {
+  const found = await call('search', searchQuery)
+  if (found.missing) {
+    console.log(`search(${searchQuery}): missing`)
+  } else {
+    const list = Array.isArray(found) ? found : []
+    console.log(`search(${searchQuery}): ${list.length} items`)
+    for (const item of list.slice(0, 3)) console.log(`   - ${item.title} -> ${String(item.url).slice(0, 70)}`)
+    check(list.length > 0, `search returned nothing for "${searchQuery}"`)
+    for (const item of list) check(item && item.title && item.url, 'search item without a title or url')
   }
 }
 

@@ -19,6 +19,7 @@ object Routes {
     const val USER_SCRIPTS = "user_scripts"
     const val NETWORK = "network"
     const val ADDONS = "addons"
+    const val SEARCH = "search"
 
     /** One add-on item: which add-on answered, and the url it gave for the item. */
     const val ADDON_DETAIL = "addon_detail/{$ADDON_ID_ARG}/{$ADDON_ITEM_ARG}"

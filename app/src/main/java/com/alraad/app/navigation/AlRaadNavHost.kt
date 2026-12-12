@@ -143,6 +143,7 @@ fun AlRaadNavHost(
             libraryDestination(navController)
             historyBookmarksDestinations(navController)
             playerDestination()
+            searchDestination(navController)
             addonDetailDestination(navController)
             addonSettingsDestination(navController)
             settingsDestination(navController, isArabic, onToggleLanguage)
@@ -178,7 +179,7 @@ private fun NavGraphBuilder.homeDestination(navController: NavHostController) {
                 }
             },
             onOpenBrowser = { navController.navigate(Routes.BROWSER) { launchSingleTop = true } },
-            onSearch = { navController.navigate(Routes.BROWSER) { launchSingleTop = true } },
+            onSearch = { navController.navigate(Routes.SEARCH) { launchSingleTop = true } },
             addonSections = addonBrowse.sections,
             addonLoading = addonBrowse.loading,
             onAddonItemClick = { addonId, itemUrl -> navController.navigate(Routes.addonDetail(addonId, itemUrl)) },

@@ -8,6 +8,13 @@ data class AddonHomeSection(
     val items: List<AddonItem>,
 )
 
+/** One add-on's answer to a search: the items it found, in the order it found them. */
+data class AddonSearchSection(
+    val addonId: String,
+    val addonName: String,
+    val items: List<AddonItem>,
+)
+
 /** What an add-on's streams call produced, after the app checked where the links point. */
 sealed interface AddonStreams {
     data class Ready(
@@ -34,6 +41,15 @@ object AddonBrowse {
         addons: List<InstalledAddon>,
         results: Map<String, AddonRunResult>,
     ): List<AddonHomeSection> = addons.flatMap { addon -> sectionsOf(addon, results[addon.id]) }
+
+    /**
+     * What each enabled add-on found for one query. An add-on without a search function, or one
+     * that failed, is left out: the screen shows results, not an add-on's absence.
+     */
+    fun searchSections(
+        addons: List<InstalledAddon>,
+        results: Map<String, AddonRunResult>,
+    ): List<AddonSearchSection> = addons.mapNotNull { addon -> searchSectionOf(addon, results[addon.id]) }
 
     fun detail(result: AddonRunResult?): AddonDetail? =
         when (result) {
@@ -81,6 +97,19 @@ object AddonBrowse {
     private fun readyLinks(json: String): AddonStreams {
         val links = AddonJson.parseStreams(json).orEmpty().filter { isPlayableUrl(it.url) }
         return if (links.isEmpty()) AddonStreams.Refused("مفيش روابط تشغيل صالحة") else AddonStreams.Ready(links)
+    }
+
+    private fun searchSectionOf(
+        addon: InstalledAddon,
+        result: AddonRunResult?,
+    ): AddonSearchSection? {
+        val found =
+            when (result) {
+                is AddonRunResult.Items -> result.items
+                is AddonRunResult.Payload -> AddonJson.parseItems(result.json).orEmpty()
+                else -> emptyList()
+            }.filter { item -> item.title.isNotBlank() && isPlayableUrl(item.url) }
+        return if (found.isEmpty()) null else AddonSearchSection(addon.id, addon.name, found)
     }
 
     private fun sectionsOf(

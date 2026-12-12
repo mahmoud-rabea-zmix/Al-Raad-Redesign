@@ -118,6 +118,7 @@
 | [`addons/skynews.js`](addons/skynews.js) | كشط HTML: أحدث الأخبار، تفاصيل الخبر، وفيديو الخبر | إضافات كشط HTML في re-3arabi (زي Akwam و Faselhd) |
 | [`addons/arabic-live.js`](addons/arabic-live.js) | قنوات عربية مباشرة مقسمة بالبلد (HLS) | إضافة TVgarden (Famelack) من re-3arabi |
 | [`addons/html-scraper.js`](addons/html-scraper.js) | مثال بحث بكشط صفحة HTML | — |
+| [`addons/mycima.js`](addons/mycima.js) | أفلام ومسلسلات عربية: صفوف، تفاصيل، حلقات، بحث من تغذية RSS، وبث HLS | إضافة MyCimaProvider من re-3arabi |
 
 ## 3. الصلاحيات
 
