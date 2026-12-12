@@ -1,6 +1,6 @@
 // ==AlRaadAddon==
 // @name IPTV
-// @version 1
+// @version 2
 // @hosts iptv-org.github.io
 // @types TvSeries,Movie
 // @provides home,detail,streams
@@ -17,10 +17,9 @@
 // القيم بتتخزن في مساحة الإضافة دي لوحدها على الجهاز. الملف ده مش بيطبعها ولا بيبعتها
 // لأي مكان، والطلب بيتعمل للمضيف اللي انت كتبته في الإعدادات بس.
 
-var CHANNELS_KEY = 'channels.v1';
-var SOURCE_KEY = 'source.v1';
-var PER_ROW = 20;
-var MAX_ROWS = 8;
+var CHANNELS_KEY = 'channels.v2';
+var STAMP_KEY = 'stamp.v2';
+var SOURCE_KEY = 'source.v2';
 
 function setting(key) {
   var value = AlRaadAddon.storage.get(key, '');
@@ -37,21 +36,59 @@ function base(server) {
 
 // ---------- M3U ----------
 
+function titleOf(line) {
+  // العنوان هو اللي بعد أول فاصلة بره علامات التنصيص، مش آخر فاصلة.
+  var inQuotes = false;
+  for (var i = 0; i < line.length; i++) {
+    var character = line.charAt(i);
+    if (character === '"') {
+      inQuotes = !inQuotes;
+    } else if (character === ',' && !inQuotes) {
+      return clean(line.substring(i + 1));
+    }
+  }
+  return '';
+}
+
+function attributesOf(line) {
+  var attributes = {};
+  var pattern = /([\w-]+)="([^"]*)"/g;
+  var match = pattern.exec(line);
+  while (match !== null) {
+    attributes[match[1].toLowerCase()] = match[2];
+    match = pattern.exec(line);
+  }
+  return attributes;
+}
+
 function parseM3u(text) {
   var lines = String(text).split(/\r?\n/);
   var channels = [];
   var pending = null;
+  var lastGroup = '';
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i].trim();
     if (!line) continue;
     if (line.indexOf('#EXTINF') === 0) {
-      var group = /group-title="([^"]*)"/i.exec(line);
-      var logo = /tvg-logo="([^"]*)"/i.exec(line);
+      var attributes = attributesOf(line);
       pending = {
-        name: clean(line.substring(line.lastIndexOf(',') + 1)) || 'قناة',
-        group: group ? clean(group[1]) : '',
-        logo: logo ? logo[1].trim() : ''
+        name: titleOf(line) || clean(attributes['tvg-name']) || 'قناة',
+        group: clean(attributes['group-title']) || lastGroup,
+        logo: String(attributes['tvg-logo'] || '').trim(),
+        headers: {}
       };
+    } else if (line.indexOf('#EXTGRP:') === 0) {
+      // #EXTGRP بيحدد القسم لما EXTINF مفيهوش group-title، وبيجي قبل EXTINF أو بعده.
+      lastGroup = clean(line.substring('#EXTGRP:'.length));
+      if (pending) pending.group = lastGroup || pending.group;
+    } else if (line.indexOf('#EXTVLCOPT:') === 0 && pending) {
+      // كتير من قوايم IPTV بتحدد User-Agent أو Referer لكل قناة.
+      var option = line.substring('#EXTVLCOPT:'.length);
+      var split = option.indexOf('=');
+      var key = (split > 0 ? option.substring(0, split) : '').trim().toLowerCase();
+      var value = split > 0 ? option.substring(split + 1).trim() : '';
+      if (key === 'http-user-agent') pending.headers['User-Agent'] = value;
+      if (key === 'http-referrer' || key === 'http-referer') pending.headers['Referer'] = value;
     } else if (line.charAt(0) !== '#' && pending) {
       pending.url = line;
       pending.id = 'm3u-' + channels.length;
@@ -114,12 +151,56 @@ function xtreamStreamUrl(id) {
 
 // ---------- المشترك ----------
 
+function hash(text) {
+  var value = 5381;
+  for (var i = 0; i < text.length; i++) value = ((value << 5) + value + text.charCodeAt(i)) | 0;
+  return String(value);
+}
+
+function settingsStamp() {
+  return hash([setting('m3u'), setting('server'), setting('username'), setting('password')].join('|'));
+}
+
+// القائمة بتتخزن مضغوطة (مصفوفات) عشان قوايم كبيرة متتقلش على التخزين.
+var CACHE_LIMIT = 6 * 1024 * 1024;
+
+function packChannels(channels) {
+  var packed = [];
+  for (var i = 0; i < channels.length; i++) {
+    var channel = channels[i];
+    var headers = channel.headers && Object.keys(channel.headers).length ? JSON.stringify(channel.headers) : '';
+    packed.push([channel.id, channel.name, channel.group, channel.logo || '', channel.url || '', headers]);
+  }
+  return packed;
+}
+
+function unpackChannels(packed) {
+  var channels = [];
+  for (var i = 0; i < packed.length; i++) {
+    var row = packed[i];
+    if (!row) continue;
+    var headers = {};
+    if (row[5]) {
+      try {
+        headers = JSON.parse(row[5]);
+      } catch (error) {
+        headers = {};
+      }
+    }
+    channels.push({ id: row[0], name: row[1], group: row[2], logo: row[3], url: row[4], headers: headers });
+  }
+  return channels;
+}
+
 function loadChannels() {
+  var stamp = settingsStamp();
   var cached = AlRaadAddon.storage.get(CHANNELS_KEY, '');
+  // القائمة المحفوظة بتترمي أول ما أي إعداد يتغير، وإلا هتفضل قائمة قديمة.
+  if (cached && AlRaadAddon.storage.get(STAMP_KEY, '') !== stamp) cached = '';
   if (cached) {
     try {
       var stored = JSON.parse(cached);
-      if (stored && stored.length) return stored;
+      if (stored && stored.length) return stored[0] && stored[0].id ? stored : unpackChannels(stored);
     } catch (error) {
       AlRaadAddon.log('الكاش مش مقروء، هنحمّل من جديد');
     }
@@ -134,8 +215,16 @@ function loadChannels() {
     channels = xtreamChannels(setting('server'), setting('username'), setting('password'));
     source = 'xtream';
   }
-  AlRaadAddon.storage.set(CHANNELS_KEY, JSON.stringify(channels));
-  AlRaadAddon.storage.set(SOURCE_KEY, source);
+  var packed = JSON.stringify(packChannels(channels));
+  if (packed.length <= CACHE_LIMIT) {
+    AlRaadAddon.storage.set(CHANNELS_KEY, packed);
+    AlRaadAddon.storage.set(SOURCE_KEY, source);
+    AlRaadAddon.storage.set(STAMP_KEY, stamp);
+  } else {
+    // قائمة أضخم من إن التخزين يستوعبها: بتتحفظ الأقسام بس، والقناة بتتحمّل عند الطلب.
+    AlRaadAddon.storage.set(CHANNELS_KEY, '');
+    AlRaadAddon.log('القائمة كبيرة أوي على التخزين: ' + packed.length);
+  }
   return channels;
 }
 
@@ -185,11 +274,13 @@ function home() {
     if (none !== noneB) return none - noneB;
     return groups[b].length - groups[a].length;
   });
+  // كل الأقسام وكل القنوات، من غير أي سقف: القائمة كلها بتوصل للتطبيق.
   var rows = [];
-  for (var j = 0; j < order.length && rows.length < MAX_ROWS; j++) {
-    var list = groups[order[j]].slice(0, PER_ROW).map(itemOf);
+  for (var j = 0; j < order.length; j++) {
+    var list = groups[order[j]].map(itemOf);
     if (list.length) rows.push({ title: order[j], items: list });
   }
+  AlRaadAddon.log('أقسام: ' + rows.length + ' — قنوات: ' + channels.length);
   return { rows: rows };
 }
 
@@ -220,5 +311,7 @@ function streams(url) {
   var target = channel.id.indexOf('xt-') === 0 ? xtreamStreamUrl(channel.id.substring(3)) : channel.url;
   if (!target) return [];
   var format = /\.m3u8(\?|$)/i.test(target) ? 'hls' : /\.mp4(\?|$)/i.test(target) ? 'mp4' : 'hls';
-  return [{ url: target, label: channel.name, format: format }];
+  var link = { url: target, label: channel.name, format: format };
+  if (channel.headers && Object.keys(channel.headers).length) link.headers = channel.headers;
+  return [link];
 }

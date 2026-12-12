@@ -41,13 +41,13 @@
     "url": "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addon-iptv/docs/addons/iptv.js",
     "name": "IPTV",
     "internalName": "iptv",
-    "version": 1,
-    "description": "قنوات من رابط M3U أو من Xtream Codes، وتظبيطها من إعدادات الإضافة",
+    "version": 2,
+    "description": "قنوات من رابط M3U أو من Xtream Codes: كل الأقسام وكل القنوات",
     "tvTypes": [
       "TvSeries",
       "Movie"
     ],
     "language": "ar",
-    "fileHash": "sha256-a3e5dc4e6119a5ff602d3dc8580d10adbf5b1efb76c9830dd54a2410215d19ef"
+    "fileHash": "sha256-5fb709b2676e5966ff0e4ed386a6a79de59bbefbf1b8eb4cfd0f728724ffb229"
   }
 ]

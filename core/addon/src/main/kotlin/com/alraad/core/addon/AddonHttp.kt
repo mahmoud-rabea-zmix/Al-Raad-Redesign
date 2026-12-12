@@ -44,7 +44,9 @@ data class AddonHttpResponse(
  */
 class AddonHttp(
     private val timeoutMs: Int = 20_000,
-    private val maxBytes: Int = 8 * 1024 * 1024,
+    // A large IPTV playlist or a big Xtream channel list is still one page; the cap is a guard
+    // against a runaway download, not a limit on what an add-on may read.
+    private val maxBytes: Int = 24 * 1024 * 1024,
     private val cookieJar: AddonCookieJar? = null,
 ) {
     suspend fun get(
