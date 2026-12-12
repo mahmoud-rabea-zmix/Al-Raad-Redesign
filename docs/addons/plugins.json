@@ -49,5 +49,18 @@
     ],
     "language": "ar",
     "fileHash": "sha256-5fb709b2676e5966ff0e4ed386a6a79de59bbefbf1b8eb4cfd0f728724ffb229"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/mahmoud-rabea-zmix/Al-Raad-Redesign/instinct/addon-iptv/docs/addons/mycima.js",
+    "name": "ماي سيما",
+    "internalName": "mycima",
+    "version": 2,
+    "description": "أفلام ومسلسلات عربية: صفوف في الرئيسية، تفاصيل، وحلقات، وبث HLS شغال",
+    "tvTypes": [
+      "Movie",
+      "TvSeries"
+    ],
+    "language": "ar",
+    "fileHash": "sha256-32a0b1a5c59a6aa9f8c0e8bc50696a81eff422592ef37ada720d53279369b5e6"
   }
 ]
