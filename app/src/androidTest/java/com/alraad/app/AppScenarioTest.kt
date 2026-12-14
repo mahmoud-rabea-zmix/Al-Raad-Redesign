@@ -200,13 +200,15 @@ class AppScenarioTest {
 
             composeRule.onNodeWithText("\u062a\u0634\u063a\u064a\u0644").performClick()
             waitForNode(hasContentDescription("Fullscreen"), 15_000)
-            val player = waitForRenderedVideoFrames()
 
-            // The translated file lands in the app's cache once the translation came back.
+            // The translated file lands in the app's cache once the translation came back. Attaching
+            // it rebuilds the player, so the render assertion waits until after that attach.
             val arabicFile = awaitArabicSubtitleFile()
             val body = arabicFile.readText()
             assertTrue("the translated subtitle file has no Arabic text", ARABIC.containsMatchIn(body))
             assertTrue("the translated file lost its cues", body.contains("-->"))
+            Thread.sleep(2_000)
+            val player = waitForRenderedVideoFrames()
 
             composeRule.onNodeWithText("\u0627\u0644\u062a\u0631\u062c\u0645\u0629").performClick()
             composeRule.waitForIdle()
