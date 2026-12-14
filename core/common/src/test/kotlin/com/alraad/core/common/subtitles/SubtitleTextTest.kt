@@ -108,8 +108,11 @@ class SubtitleTextTest {
 
         val batches = SubtitleText.batches(lines, maxLines = 20, maxChars = 900)
 
-        assertEquals(3, batches.size)
+        // Two 400-character lines fit one 900-character request; the third cannot join them.
+        assertEquals(2, batches.size)
+        assertEquals(listOf(2, 1), batches.map { it.size })
         assertTrue(batches.all { batch -> batch.sumOf { it.length } <= 900 })
+        assertEquals(lines, batches.flatten())
     }
 
     @Test
