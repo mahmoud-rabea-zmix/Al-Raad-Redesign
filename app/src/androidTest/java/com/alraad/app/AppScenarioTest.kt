@@ -215,7 +215,8 @@ class AppScenarioTest {
             Thread.sleep(700)
             capture("scenario-arabic-subtitle-menu.png")
 
-            onView(withText("\u0627\u0644\u0639\u0631\u0628\u064a\u0629 (\u0645\u062a\u0631\u062c\u0645\u0629)")).perform(click())
+            // Media3 names a subtitle entry by its language, so the translated track reads "Arabic".
+            onView(withText("Arabic")).perform(click())
             seekAndPauseForCapture(player)
             Thread.sleep(1_500)
             capture("scenario-arabic-subtitles.png")
