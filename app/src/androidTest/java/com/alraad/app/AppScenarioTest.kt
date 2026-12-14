@@ -26,8 +26,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.ui.PlayerView
 import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.platform.app.InstrumentationRegistry
 import com.alraad.feature.browser.tabs.TabManagerTestEntryPoint
 import dagger.hilt.android.EntryPointAccessors
@@ -51,6 +53,16 @@ import org.junit.Test
 
 /** Recognizable bright fixture position for deterministic Fit/Fill captures. */
 private const val CAPTURE_POSITION_MS = 90_000L
+
+/** One Arabic letter anywhere in a file, for the assertion that translation really happened. */
+private val ARABIC = Regex("[\\u0600-\\u06FF]")
+
+/** An English subtitle file whose cues cover the capture position, so a line is on screen. */
+private const val ENGLISH_SUBTITLE_FIXTURE: String =
+    "WEBVTT\n\n" +
+        "00:01:26.000 --> 00:01:29.000\nThis is the first English line of the movie.\n\n" +
+        "00:01:29.000 --> 00:01:32.000\nAnd this is the second line, still English.\n\n" +
+        "00:01:32.000 --> 00:01:36.000\nA third line keeps the picture covered while it pauses.\n"
 
 /** Acceptable undershoot when awaiting the deterministic capture position. */
 private const val SEEK_TOLERANCE_MS = 2_000L
@@ -162,6 +174,68 @@ class AppScenarioTest {
         }
     }
 
+    /**
+     * Arabic subtitles inside the app's own player: the site offers only an English file, the app
+     * translates it and attaches it as one more track, and the menu lists it like any language.
+     */
+    @Test
+    fun arabicSubtitlesFromTheSitesOwnFileCaptures() {
+        composeRule.waitForIdle()
+        waitForNode(hasSetTextAction(), 20_000)
+        val hostBase = InstrumentationRegistry.getArguments().getString("fixtureBaseUrl")
+        val server = if (hostBase == null) localPlaybackServer(downloadPlaybackFixture()) else null
+        try {
+            val pageUrl = hostBase?.let { "$it/player-arabic.html" } ?: server!!.url("/player-arabic.html").toString()
+            composeRule.onNode(hasSetTextAction()).performTextInput(pageUrl)
+            composeRule.onNode(hasSetTextAction()).performImeAction()
+            waitForNode(
+                hasText(
+                    "\u0631\u0648\u0627\u0628\u0637 \u0627\u0644\u0628\u062b \u0627\u0644\u0645\u0643\u062a\u0634\u0641\u0629",
+                    substring = true,
+                ),
+                45_000,
+            )
+
+            composeRule.onNodeWithText("\u062a\u0634\u063a\u064a\u0644").performClick()
+            waitForNode(hasContentDescription("Fullscreen"), 15_000)
+            val player = waitForRenderedVideoFrames()
+
+            // The translated file lands in the app's cache once the translation came back.
+            val arabicFile = awaitArabicSubtitleFile()
+            val body = arabicFile.readText()
+            assertTrue("the translated subtitle file has no Arabic text", ARABIC.containsMatchIn(body))
+            assertTrue("the translated file lost its cues", body.contains("-->"))
+
+            composeRule.onNodeWithText("\u0627\u0644\u062a\u0631\u062c\u0645\u0629").performClick()
+            composeRule.waitForIdle()
+            Thread.sleep(700)
+            capture("scenario-arabic-subtitle-menu.png")
+
+            onView(withText("\u0627\u0644\u0639\u0631\u0628\u064a\u0629 (\u0645\u062a\u0631\u062c\u0645\u0629)")).perform(click())
+            seekAndPauseForCapture(player)
+            Thread.sleep(1_500)
+            capture("scenario-arabic-subtitles.png")
+        } finally {
+            server?.shutdown()
+        }
+    }
+
+    /** Waits for the app to finish writing the Arabic subtitle file it built from the site's file. */
+    private fun awaitArabicSubtitleFile(timeoutMillis: Long = 90_000): File {
+        val directory =
+            File(
+                InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,
+                "arabic-subtitles",
+            )
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            val found = directory.listFiles()?.firstOrNull { file -> file.name.endsWith(".ar.vtt") && file.length() > 0L }
+            if (found != null) return found
+            Thread.sleep(1_000)
+        }
+        throw AssertionError("no Arabic subtitle file was written within ${timeoutMillis}ms")
+    }
+
     private fun downloadPlaybackFixture(): ByteArray {
         val fixtureUrl =
             "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4"
@@ -187,6 +261,18 @@ class AppScenarioTest {
                                 .setBody(
                                     "<html><body><video autoplay muted playsinline src='/fixture.mp4'></video></body></html>",
                                 )
+                        "/player-arabic.html" ->
+                            MockResponse()
+                                .setHeader("Content-Type", "text/html; charset=utf-8")
+                                .setBody(
+                                    "<html><body><video autoplay muted playsinline src='/fixture.mp4'>" +
+                                        "<track src='/subs.en.vtt' kind='subtitles' srclang='en' label='English' default>" +
+                                        "</video></body></html>",
+                                )
+                        "/subs.en.vtt" ->
+                            MockResponse()
+                                .setHeader("Content-Type", "text/vtt; charset=utf-8")
+                                .setBody(ENGLISH_SUBTITLE_FIXTURE)
                         "/fixture.mp4" -> fixtureResponse(request, fixture)
                         else -> MockResponse().setResponseCode(404)
                     }

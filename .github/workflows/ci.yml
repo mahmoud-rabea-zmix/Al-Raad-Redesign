@@ -131,6 +131,21 @@ jobs:
           mkdir -p /tmp/fixture-serve
           curl -fsSL --retry 3 -o /tmp/fixture-serve/fixture.mp4 https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4
           printf '%s' "<html><body><video autoplay muted playsinline src='/fixture.mp4'></video></body></html>" > /tmp/fixture-serve/player.html
+          # The Arabic-subtitle scenario: the page offers only an English subtitle file, so the app
+          # has to translate it itself. Cues cover the capture position (90s) so a line is on screen.
+          printf '%s' "<html><body><video autoplay muted playsinline src='/fixture.mp4'><track src='/subs.en.vtt' kind='subtitles' srclang='en' label='English' default></video></body></html>" > /tmp/fixture-serve/player-arabic.html
+          printf '%s\n' \
+            'WEBVTT' \
+            '' \
+            '00:01:26.000 --> 00:01:29.000' \
+            'This is the first English line of the movie.' \
+            '' \
+            '00:01:29.000 --> 00:01:32.000' \
+            'And this is the second line, still English.' \
+            '' \
+            '00:01:32.000 --> 00:01:36.000' \
+            'A third line keeps the picture covered while it pauses.' \
+            > /tmp/fixture-serve/subs.en.vtt
           nohup python3 -m http.server 18080 --directory /tmp/fixture-serve > /tmp/fixture-serve.log 2>&1 &
           sleep 2
           curl -fsSI http://127.0.0.1:18080/player.html | head -1

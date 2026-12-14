@@ -25,11 +25,17 @@ import com.alraad.core.common.contracts.PlayerController
 import com.alraad.core.common.contracts.StreamFormat
 import com.alraad.core.common.contracts.StreamUrl
 import com.alraad.core.common.contracts.SubtitleTrack
+import com.alraad.core.common.subtitles.SubtitleText
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Settings defaults for a new video: starting speed, subtitles and quality cap. */
 data class PlaybackDefaults(
@@ -56,6 +62,7 @@ class Media3PlayerController
     constructor(
         @ApplicationContext private val context: Context,
         private val logger: DiagnosticsLogger,
+        private val arabicSubtitles: ArabicSubtitleProvider? = null,
     ) : PlayerController {
         private var player: ExoPlayer? = null
 
@@ -89,7 +96,9 @@ class Media3PlayerController
         val playbackError: kotlinx.coroutines.flow.StateFlow<String?> = _playbackError
 
         /** Requested quality ceiling; null means adaptive/auto. */
-        data class QualityLimit(val maxHeight: Int)
+        data class QualityLimit(
+            val maxHeight: Int,
+        )
 
         /** Held quality cap: the menu reads it, play() re-applies it after every rebuild. */
         private val _qualityLimit = MutableStateFlow<QualityLimit?>(null)
@@ -105,6 +114,13 @@ class Media3PlayerController
 
         /** Held audio preference, synced from the player's audio selection. */
         private val heldAudioLanguage = MutableStateFlow<String?>(null)
+
+        /** Arabic subtitle work runs off the playback thread and never blocks the picture. */
+        private val subtitleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        /** Subtitle files already sent for translation, so one file is never translated twice. */
+        private val translatedSubtitleSources: MutableSet<String> =
+            java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
         /** Held resize mode (AspectRatioFrameLayout constant), re-applied after rebuilds. */
         private val _resizeMode = MutableStateFlow(AspectRatioFrameLayout.RESIZE_MODE_FIT)
@@ -158,7 +174,9 @@ class Media3PlayerController
             // same request must not tear down and rebuild a healthy player. A failed
             // player (error set, or player == null) always rebuilds, so tapping the
             // same stream again after a failure is a retry, not a no-op.
-            if (!forceRebuild && _currentPlaybackRequest.value == request && player != null &&
+            if (!forceRebuild &&
+                _currentPlaybackRequest.value == request &&
+                player != null &&
                 _playbackError.value == null
             ) {
                 logger.log(DiagCategory.PLAYER, DiagLevel.DEBUG, "Play already active", mapOf("url" to stream.url))
@@ -179,11 +197,14 @@ class Media3PlayerController
                     // Presence only, never the value: tells the next
                     // diagnosis whether the player even had a cookie to send.
                     "cookie" to
-                        runCatching { android.webkit.CookieManager.getInstance().getCookie(stream.url) }
-                            .fold(
-                                onSuccess = { if (it.isNullOrBlank()) "absent" else "present" },
-                                onFailure = { "unknown" },
-                            ),
+                        runCatching {
+                            android.webkit.CookieManager
+                                .getInstance()
+                                .getCookie(stream.url)
+                        }.fold(
+                            onSuccess = { if (it.isNullOrBlank()) "absent" else "present" },
+                            onFailure = { "unknown" },
+                        ),
                 ),
             )
             // Hand the stream to the PLAYER route BEFORE any fallible construction:
@@ -196,6 +217,7 @@ class Media3PlayerController
             _currentPlaybackRequest.value = request
             persistSession(pendingResumePosition ?: previousPosition)
             buildPlayer(request, drmLicenseUrl)
+            prepareArabicSubtitles(request)
         }
 
         private fun buildPlayer(
@@ -311,16 +333,64 @@ class Media3PlayerController
         private fun applyHeldPreferences(player: ExoPlayer) {
             val quality = _qualityLimit.value
             player.trackSelectionParameters =
-                player.trackSelectionParameters.buildUpon()
+                player.trackSelectionParameters
+                    .buildUpon()
                     .setMaxVideoSize(Int.MAX_VALUE, quality?.maxHeight ?: Int.MAX_VALUE)
                     .setForceHighestSupportedBitrate(quality != null)
                     .apply {
                         if (heldSubtitlesDisabled.value) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                         heldSubtitleLanguage.value?.let { setPreferredTextLanguage(it) }
                         heldAudioLanguage.value?.let { setPreferredAudioLanguage(it) }
-                    }
-                    .build()
+                    }.build()
             player.setPlaybackSpeed(_playbackSpeed.value)
+        }
+
+        /**
+         * Arabic subtitles for a playback, using the files the app already captured for it.
+         *
+         * When the site offers Arabic, that track is selected as it is. When it does not, the first
+         * captured file is translated in the background and attached as one more track, so the
+         * subtitle menu lists it like any other language and turning it off is a normal selection.
+         */
+        @Suppress("ReturnCount")
+        private fun prepareArabicSubtitles(request: PlaybackRequest) {
+            val provider = arabicSubtitles ?: return
+            val tracks = request.subtitles
+            if (tracks.isEmpty()) return
+            val offered = tracks.firstOrNull { track -> SubtitleText.isArabicTrack(track.language, track.label) }
+            if (offered != null) {
+                offered.language?.let { code -> if (code.isNotBlank()) preferSubtitle(code) }
+                return
+            }
+            val source = tracks.firstOrNull { track -> track.url.startsWith("http") } ?: return
+            if (!translatedSubtitleSources.add(source.url)) return
+            logPlaybackEvent("Arabic subtitle queued", mapOf("url" to source.url, "label" to source.label))
+            subtitleScope.launch {
+                val translated = provider.arabicTrackFor(source)
+                if (translated == null) {
+                    logPlaybackEvent("Arabic subtitle unavailable", mapOf("url" to source.url))
+                    return@launch
+                }
+                withContext(Dispatchers.Main) {
+                    val current = _currentPlaybackRequest.value
+                    if (current == null || current.sources != request.sources) return@withContext
+                    if (!heldSubtitlesDisabled.value) heldSubtitleLanguage.value = translated.language
+                    addExternalSubtitle(translated)
+                }
+            }
+        }
+
+        /** Selects a subtitle language on the live player and keeps it for rebuilds. */
+        private fun preferSubtitle(language: String) {
+            if (heldSubtitlesDisabled.value) return
+            heldSubtitleLanguage.value = language
+            val current = player ?: return
+            current.trackSelectionParameters =
+                current.trackSelectionParameters
+                    .buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setPreferredTextLanguage(language)
+                    .build()
         }
 
         /**
@@ -354,7 +424,8 @@ class Media3PlayerController
             _qualityLimit.value = quality
             val current = player ?: return
             current.trackSelectionParameters =
-                current.trackSelectionParameters.buildUpon()
+                current.trackSelectionParameters
+                    .buildUpon()
                     .setMaxVideoSize(Int.MAX_VALUE, quality?.maxHeight ?: Int.MAX_VALUE)
                     .setForceHighestSupportedBitrate(quality != null)
                     .build()
@@ -518,18 +589,24 @@ internal object PlaybackRequestHeaderRouter {
             return subtitle.requestHeaders.filterKeys { it.lowercase() in SAFE_SUBTITLE_HEADER_NAMES }
         }
         val headers =
-            streamHeaders.filterKeys {
-                !it.equals("Range", ignoreCase = true) &&
-                    !it.equals("Accept-Encoding", ignoreCase = true)
-            }.toMutableMap()
+            streamHeaders
+                .filterKeys {
+                    !it.equals("Range", ignoreCase = true) &&
+                        !it.equals("Accept-Encoding", ignoreCase = true)
+                }.toMutableMap()
         // Referer from the source page when the sniffer did not capture one.
         if (headers.keys.none { it.equals("Referer", ignoreCase = true) } && !sourcePageUrl.isNullOrBlank()) {
             headers["Referer"] = sourcePageUrl
         }
         // WebView cookies for this host when the stream carries none.
         if (headers.keys.none { it.equals("Cookie", ignoreCase = true) }) {
-            runCatching { android.webkit.CookieManager.getInstance().getCookie(uri.toString()) }
-                .getOrNull()?.takeIf { it.isNotBlank() }?.let { headers["Cookie"] = it }
+            runCatching {
+                android.webkit.CookieManager
+                    .getInstance()
+                    .getCookie(uri.toString())
+            }.getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?.let { headers["Cookie"] = it }
         }
         return headers
     }
@@ -575,14 +652,16 @@ internal object PlaybackMediaSources {
             PlaybackRequestHeaderRouter.dataSourceFactory(stream, request.subtitles, request.sourcePageUrl, userAgent)
         val subtitleConfigurations =
             request.subtitles.map { track ->
-                MediaItem.SubtitleConfiguration.Builder(Uri.parse(track.url))
+                MediaItem.SubtitleConfiguration
+                    .Builder(Uri.parse(track.url))
                     .setMimeType(track.mimeType)
                     .setLanguage(track.language)
                     .setLabel(track.label)
                     .build()
             }
         val mediaItem =
-            MediaItem.Builder()
+            MediaItem
+                .Builder()
                 .setUri(stream.url)
                 .apply {
                     when (effectiveFormat(stream)) {
@@ -598,7 +677,8 @@ internal object PlaybackMediaSources {
                         // License-request headers stay on the DRM config, distinct from the
                         // stream headers applied to media requests by the data source.
                         setDrmConfiguration(
-                            MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID)
+                            MediaItem.DrmConfiguration
+                                .Builder(C.WIDEVINE_UUID)
                                 .setLicenseUri(effectiveLicenseUrl)
                                 .setLicenseRequestHeaders(stream.drmLicenseRequestHeaders)
                                 .build(),
@@ -614,7 +694,11 @@ internal object PlaybackMediaSources {
      */
     private fun effectiveFormat(stream: StreamUrl): StreamFormat {
         if (stream.format != StreamFormat.UNKNOWN) return stream.format
-        val path = stream.url.substringBefore('?').substringBefore('#').lowercase()
+        val path =
+            stream.url
+                .substringBefore('?')
+                .substringBefore('#')
+                .lowercase()
         return when {
             ".m3u8" in path -> StreamFormat.HLS
             ".mpd" in path -> StreamFormat.DASH
