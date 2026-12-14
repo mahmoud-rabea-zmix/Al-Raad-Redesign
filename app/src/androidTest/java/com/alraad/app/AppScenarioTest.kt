@@ -217,6 +217,10 @@ class AppScenarioTest {
 
             // Media3 names a subtitle entry by its language, so the translated track reads "Arabic".
             onView(withText("Arabic")).perform(click())
+            // The dialog only applies the choice on OK, and the picture capture needs it applied.
+            onView(withText("OK")).perform(click())
+            composeRule.waitForIdle()
+            Thread.sleep(700)
             seekAndPauseForCapture(player)
             Thread.sleep(1_500)
             capture("scenario-arabic-subtitles.png")
