@@ -10,6 +10,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
@@ -225,7 +226,13 @@ class Media3PlayerController
             drmLicenseUrl: String?,
         ) {
             try {
-                val mediaSource = PlaybackMediaSources.build(request, drmLicenseUrl, userAgent = mediaUserAgent)
+                val mediaSource =
+                    PlaybackMediaSources.build(
+                        request = request,
+                        drmLicenseUrl = drmLicenseUrl,
+                        userAgent = mediaUserAgent,
+                        context = context,
+                    )
                 player =
                     playerFactory(context).apply {
                         addListener(playerListener(request.selectedStream))
@@ -563,14 +570,25 @@ internal object PlaybackRequestHeaderRouter {
         subtitles: List<SubtitleTrack>,
         sourcePageUrl: String? = null,
         userAgent: String? = null,
+        context: Context? = null,
     ): DataSource.Factory {
-        val upstreamFactory =
+        val httpFactory =
             DefaultHttpDataSource.Factory().apply {
                 userAgent?.let { setUserAgent(it) }
             }
+        // A local subtitle the app built (a translated file in the cache) is a file:// URI, which
+        // the HTTP source cannot open; DefaultDataSource hands that to the file source and leaves
+        // every http(s) request on the header-aware factory.
+        val upstreamFactory: DataSource.Factory =
+            context?.let { appContext -> DefaultDataSource.Factory(appContext, httpFactory) } ?: httpFactory
         return ResolvingDataSource.Factory(upstreamFactory) { dataSpec ->
-            val headers = headersForRequest(dataSpec.uri, stream.headers, subtitles, sourcePageUrl)
-            dataSpec.buildUpon().setHttpRequestHeaders(headers).build()
+            val scheme = dataSpec.uri.scheme?.lowercase()
+            if (scheme != "http" && scheme != "https") {
+                dataSpec
+            } else {
+                val headers = headersForRequest(dataSpec.uri, stream.headers, subtitles, sourcePageUrl)
+                dataSpec.buildUpon().setHttpRequestHeaders(headers).build()
+            }
         }
     }
 
@@ -646,10 +664,17 @@ internal object PlaybackMediaSources {
         request: PlaybackRequest,
         drmLicenseUrl: String?,
         userAgent: String? = null,
+        context: Context? = null,
     ): MediaSource {
         val stream = request.selectedStream
         val dataSourceFactory =
-            PlaybackRequestHeaderRouter.dataSourceFactory(stream, request.subtitles, request.sourcePageUrl, userAgent)
+            PlaybackRequestHeaderRouter.dataSourceFactory(
+                stream = stream,
+                subtitles = request.subtitles,
+                sourcePageUrl = request.sourcePageUrl,
+                userAgent = userAgent,
+                context = context,
+            )
         val subtitleConfigurations =
             request.subtitles.map { track ->
                 MediaItem.SubtitleConfiguration

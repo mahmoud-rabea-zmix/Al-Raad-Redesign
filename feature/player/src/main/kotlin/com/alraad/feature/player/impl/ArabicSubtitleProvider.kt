@@ -70,7 +70,10 @@ class ArabicSubtitleProvider
         ): SubtitleTrack =
             SubtitleTrack(
                 id = TRANSLATED_PREFIX + original.id,
-                url = file.toURI().toString(),
+                url =
+                    android.net.Uri
+                        .fromFile(file)
+                        .toString(),
                 mimeType = "text/vtt",
                 language = LANGUAGE,
                 label = LABEL,
