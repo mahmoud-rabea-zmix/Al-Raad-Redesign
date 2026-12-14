@@ -146,6 +146,21 @@ jobs:
             '00:01:32.000 --> 00:01:36.000' \
             'A third line keeps the picture covered while it pauses.' \
             > /tmp/fixture-serve/subs.en.vtt
+          # The other half: the page already offers an Arabic track, so the app must use it as it is
+          # and never translate. Cues again cover the 90s capture position.
+          printf '%s' "<html><body><video autoplay muted playsinline src='/fixture.mp4'><track src='/subs.ar.vtt' kind='subtitles' srclang='ar' label='Arabic' default></video></body></html>" > /tmp/fixture-serve/player-arabic-native.html
+          printf '%s\n' \
+            'WEBVTT' \
+            '' \
+            '00:01:26.000 --> 00:01:29.000' \
+            'هذا هو السطر العربي الأول من الفيلم.' \
+            '' \
+            '00:01:29.000 --> 00:01:32.000' \
+            'وهذا هو السطر الثاني، ما زال بالعربية.' \
+            '' \
+            '00:01:32.000 --> 00:01:36.000' \
+            'سطر ثالث يبقي الصورة مغطاة أثناء التوقف.' \
+            > /tmp/fixture-serve/subs.ar.vtt
           nohup python3 -m http.server 18080 --directory /tmp/fixture-serve > /tmp/fixture-serve.log 2>&1 &
           sleep 2
           curl -fsSI http://127.0.0.1:18080/player.html | head -1

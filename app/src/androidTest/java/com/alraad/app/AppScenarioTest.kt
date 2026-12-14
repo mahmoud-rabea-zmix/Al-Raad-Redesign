@@ -48,6 +48,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import org.hamcrest.Description
 import org.hamcrest.TypeSafeMatcher
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -65,6 +66,16 @@ private const val ENGLISH_SUBTITLE_FIXTURE: String =
         "00:01:26.000 --> 00:01:29.000\nThis is the first English line of the movie.\n\n" +
         "00:01:29.000 --> 00:01:32.000\nAnd this is the second line, still English.\n\n" +
         "00:01:32.000 --> 00:01:36.000\nA third line keeps the picture covered while it pauses.\n"
+
+/** An Arabic subtitle file, for the case where the site already offers Arabic. */
+private const val ARABIC_SUBTITLE_FIXTURE: String =
+    "WEBVTT\n\n" +
+        "00:01:26.000 --> 00:01:29.000\n" +
+        "هذا هو السطر العربي الأول من الفيلم.\n\n" +
+        "00:01:29.000 --> 00:01:32.000\n" +
+        "وهذا هو السطر الثاني، ما زال بالعربية.\n\n" +
+        "00:01:32.000 --> 00:01:36.000\n" +
+        "سطر ثالث يبقي الصورة مغطاة أثناء التوقف.\n"
 
 /** Acceptable undershoot when awaiting the deterministic capture position. */
 private const val SEEK_TOLERANCE_MS = 2_000L
@@ -230,6 +241,61 @@ class AppScenarioTest {
     }
 
     /**
+     * The other half of the requirement: when the site already offers Arabic, the app uses that
+     * track untouched and never translates anything.
+     */
+    @Test
+    fun arabicSubtitlesAlreadyOnTheSiteAreUsedAsTheyAre() {
+        composeRule.waitForIdle()
+        waitForNode(urlField(), 20_000)
+        val hostBase = InstrumentationRegistry.getArguments().getString("fixtureBaseUrl")
+        val server = if (hostBase == null) localPlaybackServer(downloadPlaybackFixture()) else null
+        try {
+            val pageUrl =
+                hostBase?.let { "$it/player-arabic-native.html" }
+                    ?: server!!.url("/player-arabic-native.html").toString()
+            // Tests share the app cache, so the check below is about files this visit adds.
+            val cachedBefore = arabicSubtitleFiles()
+            composeRule.onNode(urlField()).performTextInput(pageUrl)
+            composeRule.onNode(urlField()).performImeAction()
+            waitForNode(
+                hasText(
+                    "\u0631\u0648\u0627\u0628\u0637 \u0627\u0644\u0628\u062b \u0627\u0644\u0645\u0643\u062a\u0634\u0641\u0629",
+                    substring = true,
+                ),
+                45_000,
+            )
+
+            composeRule.onNodeWithText("\u062a\u0634\u063a\u064a\u0644").performClick()
+            waitForNode(hasContentDescription("Fullscreen"), 15_000)
+            val player = waitForRenderedVideoFrames()
+            Thread.sleep(3_000)
+
+            composeRule.onNodeWithText("\u0627\u0644\u062a\u0631\u062c\u0645\u0629").performClick()
+            composeRule.waitForIdle()
+            Thread.sleep(700)
+            capture("scenario-arabic-native-menu.png")
+
+            onView(withText("Arabic")).perform(click())
+            onView(withText("OK")).perform(click())
+            composeRule.waitForIdle()
+            Thread.sleep(700)
+            seekAndPauseForCapture(player)
+            Thread.sleep(1_500)
+            capture("scenario-arabic-native-subtitles.png")
+
+            // Nothing to translate here, so the app must not have written a translated file.
+            assertEquals(
+                "the app translated a subtitle file that was already Arabic",
+                cachedBefore,
+                arabicSubtitleFiles(),
+            )
+        } finally {
+            server?.shutdown()
+        }
+    }
+
+    /**
      * The field a URL is typed into: the only text field that submits with Go. The start page has a
      * search field of its own (it submits with Search), so "a text field" is not specific enough.
      */
@@ -249,6 +315,16 @@ class AppScenarioTest {
             Thread.sleep(1_000)
         }
         throw AssertionError("no Arabic subtitle file was written within ${timeoutMillis}ms")
+    }
+
+    /** Names of the translated subtitle files the app has cached so far. */
+    private fun arabicSubtitleFiles(): Set<String> {
+        val directory =
+            File(
+                InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,
+                "arabic-subtitles",
+            )
+        return directory.listFiles()?.map { it.name }?.toSet() ?: emptySet()
     }
 
     private fun downloadPlaybackFixture(): ByteArray {
@@ -284,10 +360,23 @@ class AppScenarioTest {
                                         "<track src='/subs.en.vtt' kind='subtitles' srclang='en' label='English' default>" +
                                         "</video></body></html>",
                                 )
+                        "/player-arabic-native.html" ->
+                            MockResponse()
+                                .setHeader("Content-Type", "text/html; charset=utf-8")
+                                .setBody(
+                                    "<html><body><video autoplay muted playsinline src='/fixture.mp4'>" +
+                                        "<track src='/subs.ar.vtt' kind='subtitles' srclang='ar' " +
+                                        "label='\u0627\u0644\u0639\u0631\u0628\u064a\u0629' default>" +
+                                        "</video></body></html>",
+                                )
                         "/subs.en.vtt" ->
                             MockResponse()
                                 .setHeader("Content-Type", "text/vtt; charset=utf-8")
                                 .setBody(ENGLISH_SUBTITLE_FIXTURE)
+                        "/subs.ar.vtt" ->
+                            MockResponse()
+                                .setHeader("Content-Type", "text/vtt; charset=utf-8")
+                                .setBody(ARABIC_SUBTITLE_FIXTURE)
                         "/fixture.mp4" -> fixtureResponse(request, fixture)
                         else -> MockResponse().setResponseCode(404)
                     }
