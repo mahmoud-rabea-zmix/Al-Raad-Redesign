@@ -19,7 +19,7 @@ object SubtitleText {
     private val ARABIC_CODES = setOf("ara", "arabic")
     private val TIMING = Regex("""(\d{1,2}):(\d{2}):(\d{2})[.,](\d{1,3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[.,](\d{1,3})""")
     private val TAG = Regex("<[^>]*>")
-    private val BRACE_TAG = Regex("""\{\\[^}]*}""")
+    private val BRACE_TAG = Regex("""\{\\[^}]*\}""")
 
     /** Cues of a WebVTT or SubRip file, in file order. Unreadable blocks are skipped. */
     fun parse(body: String): List<SubtitleCue> {
