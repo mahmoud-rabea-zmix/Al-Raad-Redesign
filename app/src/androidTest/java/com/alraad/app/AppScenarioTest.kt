@@ -11,7 +11,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -32,6 +31,7 @@ import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.platform.app.InstrumentationRegistry
 import com.alraad.feature.browser.tabs.TabManagerTestEntryPoint
+import com.alraad.feature.browser.ui.ADDRESS_BAR_TAG
 import dagger.hilt.android.EntryPointAccessors
 import java.io.File
 import java.io.FileOutputStream
@@ -93,7 +93,7 @@ class AppScenarioTest {
 
     @Test fun browseThenHistoryBookmarkAndReopen() {
         composeRule.waitForIdle()
-        waitForNode(hasSetTextAction(), 20_000)
+        waitForNode(hasTestTag(ADDRESS_BAR_TAG), 20_000)
 
         // 1. Browse: type a RUN-UNIQUE address and submit via IME Go. The unique
         // query makes every later row assertion prove a FRESH visit - a stale row
@@ -103,8 +103,8 @@ class AppScenarioTest {
         // and then FINISH (indicator gone) before leaving the tab, because leaving
         // disposes the WebView and would abandon an in-flight load.
         val uniqueUrl = "https://example.com/?t=" + System.currentTimeMillis()
-        composeRule.onNode(hasSetTextAction()).performTextInput(uniqueUrl)
-        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.onNode(hasTestTag(ADDRESS_BAR_TAG)).performTextInput(uniqueUrl)
+        composeRule.onNode(hasTestTag(ADDRESS_BAR_TAG)).performImeAction()
         waitForNode(onNodeWithTagMatcher(), 15_000) // required: load started
         waitForNodeGone(onNodeWithTagMatcher(), 60_000) // required: load finished
         capture("scenario-02-browsing.png")
@@ -133,7 +133,7 @@ class AppScenarioTest {
     @Test
     fun localVideoRendersInPlayerAndFitFillCaptures() {
         composeRule.waitForIdle()
-        waitForNode(hasSetTextAction(), 20_000)
+        waitForNode(hasTestTag(ADDRESS_BAR_TAG), 20_000)
         // Prefer a host-served fixture (CI passes fixtureBaseUrl): keeps the ~20MB clip
         // and its serving buffers OUT of the instrumented process. The in-process
         // MockWebServer path remains as the local fallback, with bounded range copies.
@@ -141,8 +141,8 @@ class AppScenarioTest {
         val server = if (hostBase == null) localPlaybackServer(downloadPlaybackFixture()) else null
         try {
             val pageUrl = hostBase?.let { "$it/player.html" } ?: server!!.url("/player.html").toString()
-            composeRule.onNode(hasSetTextAction()).performTextInput(pageUrl)
-            composeRule.onNode(hasSetTextAction()).performImeAction()
+            composeRule.onNode(hasTestTag(ADDRESS_BAR_TAG)).performTextInput(pageUrl)
+            composeRule.onNode(hasTestTag(ADDRESS_BAR_TAG)).performImeAction()
             // T2 picker UI (post #73): a detected stream shows the picker section with
             // a Play button instead of the old minimal bar.
             waitForNode(
@@ -181,13 +181,13 @@ class AppScenarioTest {
     @Test
     fun arabicSubtitlesFromTheSitesOwnFileCaptures() {
         composeRule.waitForIdle()
-        waitForNode(hasSetTextAction(), 20_000)
+        waitForNode(hasTestTag(ADDRESS_BAR_TAG), 20_000)
         val hostBase = InstrumentationRegistry.getArguments().getString("fixtureBaseUrl")
         val server = if (hostBase == null) localPlaybackServer(downloadPlaybackFixture()) else null
         try {
             val pageUrl = hostBase?.let { "$it/player-arabic.html" } ?: server!!.url("/player-arabic.html").toString()
-            composeRule.onNode(hasSetTextAction()).performTextInput(pageUrl)
-            composeRule.onNode(hasSetTextAction()).performImeAction()
+            composeRule.onNode(hasTestTag(ADDRESS_BAR_TAG)).performTextInput(pageUrl)
+            composeRule.onNode(hasTestTag(ADDRESS_BAR_TAG)).performImeAction()
             waitForNode(
                 hasText(
                     "\u0631\u0648\u0627\u0628\u0637 \u0627\u0644\u0628\u062b \u0627\u0644\u0645\u0643\u062a\u0634\u0641\u0629",

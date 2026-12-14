@@ -73,7 +73,7 @@ fun AddressBar(
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).testTag(ADDRESS_BAR_TAG),
             singleLine = true,
             // URLs read left-to-right even inside the RTL shell.
             textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
@@ -116,3 +116,6 @@ fun AddressBar(
         }
     }
 }
+
+/** The address field, named so a test can tell it from the start page search field. */
+internal const val ADDRESS_BAR_TAG: String = "address_bar"
