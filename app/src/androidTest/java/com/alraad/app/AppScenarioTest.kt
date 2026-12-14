@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasImeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.input.ImeAction
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -31,7 +33,6 @@ import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.platform.app.InstrumentationRegistry
 import com.alraad.feature.browser.tabs.TabManagerTestEntryPoint
-import com.alraad.feature.browser.ui.ADDRESS_BAR_TAG
 import dagger.hilt.android.EntryPointAccessors
 import java.io.File
 import java.io.FileOutputStream
@@ -93,7 +94,7 @@ class AppScenarioTest {
 
     @Test fun browseThenHistoryBookmarkAndReopen() {
         composeRule.waitForIdle()
-        waitForNode(hasTestTag(ADDRESS_BAR_TAG), 20_000)
+        waitForNode(urlField(), 20_000)
 
         // 1. Browse: type a RUN-UNIQUE address and submit via IME Go. The unique
         // query makes every later row assertion prove a FRESH visit - a stale row
@@ -103,8 +104,8 @@ class AppScenarioTest {
         // and then FINISH (indicator gone) before leaving the tab, because leaving
         // disposes the WebView and would abandon an in-flight load.
         val uniqueUrl = "https://example.com/?t=" + System.currentTimeMillis()
-        composeRule.onNode(hasTestTag(ADDRESS_BAR_TAG)).performTextInput(uniqueUrl)
-        composeRule.onNode(hasTestTag(ADDRESS_BAR_TAG)).performImeAction()
+        composeRule.onNode(urlField()).performTextInput(uniqueUrl)
+        composeRule.onNode(urlField()).performImeAction()
         waitForNode(onNodeWithTagMatcher(), 15_000) // required: load started
         waitForNodeGone(onNodeWithTagMatcher(), 60_000) // required: load finished
         capture("scenario-02-browsing.png")
@@ -133,7 +134,7 @@ class AppScenarioTest {
     @Test
     fun localVideoRendersInPlayerAndFitFillCaptures() {
         composeRule.waitForIdle()
-        waitForNode(hasTestTag(ADDRESS_BAR_TAG), 20_000)
+        waitForNode(urlField(), 20_000)
         // Prefer a host-served fixture (CI passes fixtureBaseUrl): keeps the ~20MB clip
         // and its serving buffers OUT of the instrumented process. The in-process
         // MockWebServer path remains as the local fallback, with bounded range copies.
@@ -141,8 +142,8 @@ class AppScenarioTest {
         val server = if (hostBase == null) localPlaybackServer(downloadPlaybackFixture()) else null
         try {
             val pageUrl = hostBase?.let { "$it/player.html" } ?: server!!.url("/player.html").toString()
-            composeRule.onNode(hasTestTag(ADDRESS_BAR_TAG)).performTextInput(pageUrl)
-            composeRule.onNode(hasTestTag(ADDRESS_BAR_TAG)).performImeAction()
+            composeRule.onNode(urlField()).performTextInput(pageUrl)
+            composeRule.onNode(urlField()).performImeAction()
             // T2 picker UI (post #73): a detected stream shows the picker section with
             // a Play button instead of the old minimal bar.
             waitForNode(
@@ -181,13 +182,13 @@ class AppScenarioTest {
     @Test
     fun arabicSubtitlesFromTheSitesOwnFileCaptures() {
         composeRule.waitForIdle()
-        waitForNode(hasTestTag(ADDRESS_BAR_TAG), 20_000)
+        waitForNode(urlField(), 20_000)
         val hostBase = InstrumentationRegistry.getArguments().getString("fixtureBaseUrl")
         val server = if (hostBase == null) localPlaybackServer(downloadPlaybackFixture()) else null
         try {
             val pageUrl = hostBase?.let { "$it/player-arabic.html" } ?: server!!.url("/player-arabic.html").toString()
-            composeRule.onNode(hasTestTag(ADDRESS_BAR_TAG)).performTextInput(pageUrl)
-            composeRule.onNode(hasTestTag(ADDRESS_BAR_TAG)).performImeAction()
+            composeRule.onNode(urlField()).performTextInput(pageUrl)
+            composeRule.onNode(urlField()).performImeAction()
             waitForNode(
                 hasText(
                     "\u0631\u0648\u0627\u0628\u0637 \u0627\u0644\u0628\u062b \u0627\u0644\u0645\u0643\u062a\u0634\u0641\u0629",
@@ -219,6 +220,12 @@ class AppScenarioTest {
             server?.shutdown()
         }
     }
+
+    /**
+     * The field a URL is typed into: the only text field that submits with Go. The start page has a
+     * search field of its own (it submits with Search), so "a text field" is not specific enough.
+     */
+    private fun urlField(): SemanticsMatcher = hasSetTextAction() and hasImeAction(ImeAction.Go)
 
     /** Waits for the app to finish writing the Arabic subtitle file it built from the site's file. */
     private fun awaitArabicSubtitleFile(timeoutMillis: Long = 90_000): File {
