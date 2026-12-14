@@ -118,4 +118,4 @@ fun AddressBar(
 }
 
 /** The address field, named so a test can tell it from the start page search field. */
-internal const val ADDRESS_BAR_TAG: String = "address_bar"
+const val ADDRESS_BAR_TAG: String = "address_bar"
